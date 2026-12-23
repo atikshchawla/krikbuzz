@@ -13,6 +13,7 @@ test("only the current owner may renew until expiry, and takeover advances the f
   const renewed = await acquireLease(db, "lease", "one");
   expect(renewed!.version).toBeGreaterThan(lease!.version);
   await db.match.update({ where: { id: "lease" }, data: { leaseUntil: new Date(0) } });
+  expect(await commitDelivery(db, renewed!, wide(renewed!.gameId))).toBeNull();
   const next = await acquireLease(db, "lease", "two");
   expect(next!.version).toBeGreaterThan(renewed!.version);
 });
@@ -75,9 +76,11 @@ test("a rejected over update rolls back the inserted ball and cursor together", 
   const lease = (await acquireLease(db, matchId, "sim"))!;
   const delivery = wide(lease.gameId);
   delivery.ball.attempt = 2;
+  const before = await readMatch(db, matchId);
   await expect(commitDelivery(db, lease, delivery)).rejects.toThrow("Unexpected over");
   expect(await db.ball.count({ where: { matchId } })).toBe(0);
-  expect((await readMatch(db, matchId)).snapshot.seq).toBe(0);
+  expect(await readMatch(db, matchId)).toEqual(before);
+  expect(await db.over.count({ where: { gameId: lease.gameId } })).toBe(1);
 });
 
 test("a chase closes the partial over and the next game continues the replay cursor", async () => {
@@ -109,6 +112,11 @@ test("a chase closes the partial over and the next game continues the replay cur
   chase.predictionTarget = { gameId: nextId, innings: 1, over: 1 };
   await tick(chase);
   expect((await readMatch(db, matchId)).game.result).toBe("Summit Foxes won");
+  const finalBall = await db.ball.findUniqueOrThrow({ where: { matchId_seq: { matchId, seq: 3 } } });
+  const jobs = await db.job.findMany({
+    where: { sourceId: finalBall.id }, orderBy: { kind: "asc" },
+  });
+  expect(jobs.map((job) => job.kind)).toEqual(["commentary", "summary"]);
   expect(await db.over.findFirst({ where: { gameId, innings: 2 } }))
     .toMatchObject({ state: "complete", runs: 2 });
 
@@ -116,6 +124,9 @@ test("a chase closes the partial over and the next game continues the replay cur
   expect(openingBall).toMatchObject({ gameId: nextId, seq: 4 });
   expect((await readMatch(db, matchId)).snapshot).toMatchObject({ gameId: nextId, seq: 4 });
   expect(await db.game.count({ where: { matchId } })).toBe(2);
+  expect(await db.game.findUnique({ where: { id: gameId } })).toMatchObject({
+    score: chase.ball.score, endedAt: finalBall.timestamp, result: "Summit Foxes won",
+  });
   const replay = await readBalls(db, matchId, 1, 3);
   expect(replay).toEqual([
     { ...last.ball, type: "ball", matchId, gameId, seq: 2 },

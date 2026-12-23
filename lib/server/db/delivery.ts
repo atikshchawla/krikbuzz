@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { ObjectId } from "bson";
 import type { BallEvent, PredictionTarget } from "@/lib/contracts";
 
 async function write<T>(
@@ -45,58 +46,79 @@ export type Delivery = {
   end?: "over" | "innings" | { result: string };
 };
 
-// Leave the final score visible until the first delivery of the next game.
-async function activeGame(tx: Prisma.TransactionClient, lease: Lease) {
-  const current = await tx.game.findUniqueOrThrow({ where: { id: lease.gameId } });
-  if (!current.endedAt) return current.id;
-  const next = current.predictionTarget;
-  if (!next) throw new Error("Missing next game");
-  await tx.game.create({
-    data: {
-      id: next.gameId, matchId: lease.matchId, home: current.home, away: current.away,
-      innings: 1, score: { runs: 0, wickets: 0, legalBalls: 0, target: null }, state: {},
-    },
+// Prisma's model updates can read IDs before updating and fetch rows again
+// afterwards. Use the matched count from MongoDB in the same transaction.
+async function update(
+  tx: Prisma.TransactionClient,
+  collection: "Match" | "Over" | "Game",
+  updates: MongoUpdate[],
+) {
+  const reply = await tx.$runCommandRaw({ update: collection, updates, ordered: true });
+  // MongoDB can acknowledge the command while rejecting an individual write.
+  if (reply.ok !== 1 || reply.writeErrors || reply.writeConcernError || typeof reply.n !== "number") {
+    throw new Error("Failed delivery update on " + collection);
+  }
+  return reply.n;
+}
+
+type MongoUpdate = {
+  q: Prisma.InputJsonObject;
+  u: Prisma.InputJsonObject;
+  multi?: boolean;
+  upsert?: boolean;
+};
+
+async function saveGame(tx: Prisma.TransactionClient, lease: Lease, delivery: Delivery) {
+  const { ball, state, predictionTarget, end } = delivery;
+  const snapshot = { innings: ball.innings, score: ball.score, state, predictionTarget };
+  const fields = typeof end === "object"
+    ? { ...snapshot, result: end.result, endedAt: { $date: ball.timestamp } }
+    : snapshot;
+  const updated = await update(tx, "Game", [{
+    q: { _id: lease.gameId, matchId: lease.matchId, endedAt: null },
+    u: { $set: fields },
+  }]);
+  if (updated) return lease.gameId;
+
+  // Only rollover needs the old teams and advertised ID. Keep the final
+  // snapshot untouched and switch the match cursor with the new opening ball.
+  const last = await tx.game.findUniqueOrThrow({
+    where: { id: lease.gameId, matchId: lease.matchId },
   });
-  await tx.match.update({
-    where: { id: lease.matchId }, data: { currentGameId: next.gameId },
+  if (!last.endedAt || !last.predictionTarget) throw new Error("Missing next game");
+  const { gameId } = last.predictionTarget;
+  await tx.game.createMany({
+    data: [{
+      id: gameId, matchId: lease.matchId, home: last.home, away: last.away, ...snapshot,
+      ...(typeof end === "object" && { result: end.result, endedAt: new Date(ball.timestamp) }),
+    }],
   });
-  return next.gameId;
+  await update(tx, "Match", [{ q: { _id: lease.matchId }, u: { $set: { currentGameId: gameId } } }]);
+  return gameId;
 }
 
 export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Delivery) {
   return write(db, async (tx): Promise<BallEvent | null> => {
     const { owner, version, matchId, seq } = lease;
-    const claimed = await tx.match.updateMany({
-      where: {
-        id: matchId, currentGameId: lease.gameId, seq, version,
-        leaseOwner: owner, leaseUntil: { gt: new Date() },
+    const claimed = await update(tx, "Match", [{
+      q: {
+        _id: matchId, currentGameId: lease.gameId, seq, version,
+        leaseOwner: owner, leaseUntil: { $gt: { $date: new Date().toISOString() } },
       },
-      data: { seq: { increment: 1 } },
-    });
-    if (!claimed.count) return null;
+      u: { $inc: { seq: 1 } },
+    }]);
+    if (!claimed) return null;
 
-    const gameId = await activeGame(tx, lease);
-    const { ball, state, predictionTarget, end } = delivery;
+    const gameId = await saveGame(tx, lease, delivery);
+    const { ball, predictionTarget, end } = delivery;
     const event = { ...ball, matchId, gameId, seq: seq + 1 };
-    const saved = await tx.ball.create({
-      data: { ...event, timestamp: new Date(ball.timestamp) },
+    // Supplying the ObjectId lets both jobs reference the ball without a readback.
+    const sourceId = new ObjectId().toHexString();
+    await tx.ball.createMany({
+      data: [{ id: sourceId, ...event, timestamp: new Date(ball.timestamp) }],
     });
-    const { innings, over, attempt, batRuns, extras, score } = ball;
+    const { innings, over, attempt, batRuns, extras } = ball;
     const runs = batRuns + extras.wides + extras.noBalls + extras.byes + extras.legByes;
-    const updated = await tx.over.updateMany({
-      where: {
-        gameId, innings, over, attempts: attempt - 1,
-        state: attempt === 1 ? "open" : "locked",
-      },
-      data: { state: end ? "complete" : "locked", runs: { increment: runs }, attempts: attempt },
-    });
-    if (!updated.count) throw new Error("Unexpected over or attempt");
-    if (end === "innings" || typeof end === "object") {
-      await tx.over.updateMany({
-        where: { gameId, innings, state: "open" }, data: { state: "void" },
-      });
-      await tx.job.create({ data: { kind: "summary", sourceId: saved.id } });
-    }
     const finished = typeof end === "object";
     if (finished && (!predictionTarget || predictionTarget.gameId === gameId ||
         predictionTarget.innings !== 1 || predictionTarget.over !== 1)) {
@@ -107,21 +129,33 @@ export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Deliver
       end === "over" ? { gameId, innings, over: over + 1 } :
       end === "innings" ? { gameId, innings: 2, over: 1 } : null
     );
+    const overs: MongoUpdate[] = [{
+      q: {
+        gameId, innings, over, attempts: attempt - 1,
+        state: attempt === 1 ? "open" : "locked",
+      },
+      u: { $set: { state: end ? "complete" : "locked", attempts: attempt }, $inc: { runs } },
+    }];
     if (nextOver) {
-      await tx.over.upsert({
-        where: { gameId_innings_over: nextOver },
-        create: nextOver,
-        update: {},
+      overs.push({
+        q: nextOver,
+        u: { $setOnInsert: { state: "open", attempts: 0, runs: 0 } },
+        upsert: true,
       });
     }
-    await tx.game.update({
-      where: { id: gameId },
-      data: {
-        innings, score, state, predictionTarget: { set: predictionTarget },
-        ...(finished && { result: end.result, endedAt: saved.timestamp }),
-      },
-    });
-    await tx.job.create({ data: { kind: "commentary", sourceId: saved.id } });
+    // Each single-document update must match or upsert exactly one row.
+    if (await update(tx, "Over", overs) !== overs.length) {
+      throw new Error("Unexpected over or attempt");
+    }
+    const endsInnings = end === "innings" || finished;
+    if (endsInnings) {
+      await update(tx, "Over", [{
+        q: { gameId, innings, state: "open" }, u: { $set: { state: "void" } }, multi: true,
+      }]);
+    }
+
+    const kinds = endsInnings ? ["commentary", "summary"] : ["commentary"];
+    await tx.job.createMany({ data: kinds.map((kind) => ({ kind, sourceId })) });
     return { type: "ball", ...event };
   });
 }

@@ -32,6 +32,21 @@ test URL and disconnects after the suite. Give each test its own match ID via
 launched by these tests inherit the disposable database URL. Run the command
 above so the replica set exists for the whole suite.
 
+### Delivery latency regression
+
+Run `bun run test:integration --latency` separately on an idle machine. After
+setup, the runner delays replies from the disposable replica by 55 ms using
+a loopback TCP proxy. The driver connects directly to the proxy so replica
+discovery cannot bypass it. The delay approximates a remote database round
+trip. Timer resolution, server load and packet splitting affect actual times.
+
+The test times 12 deliveries from the simulator's pre-write timestamp until
+the transaction returns. It checks the 700 ms write budget, replay equality,
+an over change, an innings change, a winning chase and the next game's
+opening ball. The [50-viewer probe](live-feed.md#delivery-probe) separately
+checks end-to-end receipt and replay. Neither local check establishes public
+Atlas latency.
+
 ## Server integration
 
 - [getDb()](../lib/server/db/client.ts) lazily creates one Prisma client per
@@ -60,6 +75,13 @@ above so the replica set exists for the whole suite.
   conflicts up to three total attempts. Commentary and innings summary jobs
   reference the triggering ball ID. Future predictions must conditionally
   write the same open over document as the delivery writer.
+- The writer uses MongoDB update commands inside the Prisma transaction.
+  An ordinary ball takes six database commands including commit. The over
+  update and next target upsert share one command. Both must match or insert
+  one document each, even when the target already exists and stays unchanged.
+  Keep the insert defaults in sync with the Prisma `Over` model. The writer
+  allocates the ball's BSON ObjectId before inserting it so job creation
+  needs no readback.
 - Capture the snapshot sequence as the high-water mark. Call
   `readBalls(db, matchId, since, through)` for ascending public events in
   `(since, through]`. Zero includes the first ball. The reader fetches pages
