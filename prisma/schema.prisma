@@ -1,0 +1,48 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  fan
+  admin
+}
+
+model User {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  /// Store the trimmed, lowercase address.
+  email        String     @unique
+  name         String
+  passwordHash String?
+  role         Role       @default(fan)
+  createdAt    DateTime   @default(now())
+  identities   Identity[]
+  sessions     Session[]
+}
+
+model Identity {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  provider String
+  subject  String
+  userId   String @db.ObjectId
+  user     User   @relation(fields: [userId], references: [id])
+
+  @@unique([provider, subject])
+  @@index([userId])
+}
+
+model Session {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash String    @unique
+  userId    String    @db.ObjectId
+  user      User      @relation(fields: [userId], references: [id])
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([userId, expiresAt])
+}
