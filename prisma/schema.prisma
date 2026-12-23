@@ -110,3 +110,50 @@ model Over {
 
   @@unique([gameId, innings, over])
 }
+
+type Extras {
+  wides   Int
+  noBalls Int
+  byes    Int
+  legByes Int
+}
+
+type Wicket {
+  player String
+  kind   String
+}
+
+model Ball {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  matchId    String
+  seq        Int
+  gameId     String
+  innings    Int
+  over       Int
+  attempt    Int
+  striker    String
+  nonStriker String
+  bowler     String
+  batRuns    Int
+  extras     Extras
+  wicket     Wicket?
+  timestamp  DateTime
+  score      Score
+
+  @@unique([matchId, seq])
+  @@index([gameId, innings, seq])
+}
+
+model Job {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  kind        String
+  sourceId    String
+  attempts    Int       @default(0)
+  retryAt     DateTime  @default(now())
+  leaseOwner  String?
+  leaseUntil  DateTime?
+  completedAt DateTime?
+
+  @@unique([kind, sourceId])
+  @@index([kind, completedAt, retryAt])
+}
