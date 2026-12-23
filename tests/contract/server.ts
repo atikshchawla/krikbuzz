@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 // Each suite owns a real production server on an OS-assigned loopback port.
-export function productionServer() {
+export function productionServer(env: Record<string, string> = {}) {
   let server: ReturnType<typeof spawn>;
   let origin: string;
 
@@ -12,7 +12,7 @@ export function productionServer() {
       "node",
       [require.resolve("next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", "0"],
       {
-        env: { ...process.env, NODE_ENV: "production" },
+        env: { ...process.env, ...env, NODE_ENV: "production" },
         stdio: ["ignore", "pipe", "inherit"],
         windowsHide: true,
       },
