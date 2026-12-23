@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
-    "test:unit": "bun test ./tests/unit"
+    "test:unit": "bun test ./tests/unit",
+    "test:contract": "bun test ./tests/contract"
   },
   "dependencies": {
     "next": "16.5.3",
