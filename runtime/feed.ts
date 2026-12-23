@@ -7,6 +7,7 @@ export type FeedRequest =
   | ({ type: "read"; through: number } & LiveQuery);
 
 export type FeedMessage =
+  | BallEvent
   | { type: "head"; matchId: string; seq: number }
   | { type: "page"; matchId: string; balls: BallEvent[] }
   | { type: "unavailable"; matchId: string };
@@ -79,6 +80,9 @@ export function createFeed() {
 
   return {
     receive,
+    publish(ball: BallEvent) {
+      for (const send of readers.get(ball.matchId) ?? []) send(ball);
+    },
     stop: () => clearInterval(timer),
     disconnect(send: Send) {
       for (const id of readers.keys()) leave(send, id);

@@ -59,11 +59,11 @@ async function withRuntime(check: (origin: string) => Promise<void>) {
 }
 
 function upgrade(origin: string, path: string) {
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const ws = new WebSocket(origin.replace("http:", "ws:") + path);
-    const timeout = setTimeout(() => ws.close(), 3000);
+    const timeout = setTimeout(() => { reject(new Error("Timed out")); ws.close(); }, 3000);
     ws.addEventListener("close", () => clearTimeout(timeout));
-    ws.onclose = ({ code, reason }) => code === 1000 ? resolve(reason) : reject(new Error("Rejected"));
+    ws.onopen = () => { resolve(); ws.close(); };
     ws.onerror = () => reject(new Error("Rejected"));
   });
 }
@@ -132,6 +132,47 @@ test("both hubs recover a final admin commit within one second without another t
     }
   });
 }, 20_000);
+
+test("50 viewers match stored play, a guest replays five balls and a restart preserves the cursor", async () => {
+  let boot = "";
+  let last = 0;
+  await withRuntime(async (origin) => {
+    const response = await fetch(origin + "/api/health");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.text()).toBe('{"status":"ok"}');
+    boot = response.headers.get("x-runtime-boot")!;
+    const probe = Bun.spawn(["node", "--experimental-strip-types", "runtime/probe.ts", origin, "--50"], {
+      stdout: "pipe", stderr: "inherit",
+    });
+    const output = await new Response(probe.stdout).text();
+    expect(await probe.exited).toBe(0);
+    console.log(output);
+    const report = JSON.parse(output);
+    expect(report).toMatchObject({ boot, hubs: [25, 25], replayed: 5, samples: 300 });
+    expect(report.maxMs).toBeLessThan(1000);
+    last = report.through;
+  });
+  await withRuntime(async (origin) => {
+    const response = await fetch(origin + "/api/health");
+    expect(response.headers.get("x-runtime-boot")).not.toBe(boot);
+    const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=demo&since=" + (last - 1));
+    const received: unknown[] = [];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        ws.onmessage = ({ data }) => {
+          received.push(JSON.parse(data));
+          if (received.length === 2) resolve();
+        };
+        ws.onclose = () => reject(new Error("Stream stopped after restart"));
+      });
+      const history = await fetch(origin + "/api/matches/demo/balls?since=" + (last - 1));
+      expect(received).toEqual((await history.json()).balls.slice(0, 2));
+      expect(received).toMatchObject([{ seq: last }, { seq: last + 1 }]);
+    } finally {
+      ws.close();
+    }
+  });
+}, 70_000);
 
 test("upgrades require the exact path, one match and a safe nonnegative cursor", async () => {
   await withRuntime(async (origin) => {

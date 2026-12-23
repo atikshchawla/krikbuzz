@@ -19,13 +19,30 @@ function request(message: FeedRequest) {
 function createRoom(matchId: string) {
   const viewers = new Map<WebSocket, number>();
   const pending = new Set<number>();
+  // Retain a bounded live tail during history reads. Anything older can be
+  // recovered from storage, including a missed publish just before a tick.
+  const tail = new Map<number, string>();
   let head = -1;
 
-  function drain() {
-    for (const [client, since] of viewers) {
-      if (client.readyState !== WebSocket.OPEN || since >= head || pending.has(since)) continue;
-      pending.add(since);
-      request({ type: "read", matchId, since, through: Math.min(head, since + 128) });
+  function drain(page?: Map<number, string>) {
+    for (const [client, cursor] of viewers) {
+      let since = cursor;
+      while (client.readyState === WebSocket.OPEN && since < head) {
+        const data = page?.get(since + 1) ?? tail.get(since + 1);
+        if (!data) {
+          if (!pending.has(since)) {
+            pending.add(since);
+            request({ type: "read", matchId, since, through: Math.min(head, since + 128) });
+          }
+          break;
+        }
+        if (client.bufferedAmount > 512 * 1024) {
+          client.terminate();
+          break;
+        }
+        client.send(data);
+        viewers.set(client, ++since);
+      }
     }
   }
 
@@ -47,22 +64,15 @@ function createRoom(matchId: string) {
         for (const client of viewers.keys()) client.close(1011, "Feed unavailable");
         return;
       }
-      if (message.type === "head") head = Math.max(head, message.seq);
       if (message.type === "page") {
         pending.delete(message.balls[0].seq - 1);
-        for (const ball of message.balls) {
-          const data = JSON.stringify(ball);
-          for (const [client, cursor] of viewers) {
-            if (client.readyState !== WebSocket.OPEN || cursor + 1 !== ball.seq) continue;
-            if (client.bufferedAmount > 512 * 1024) {
-              client.terminate();
-              continue;
-            }
-            client.send(data);
-            viewers.set(client, ball.seq);
-          }
-        }
+        return drain(new Map(message.balls.map((ball) => [ball.seq, JSON.stringify(ball)])));
       }
+      if (message.type === "ball") {
+        tail.set(message.seq, JSON.stringify(message));
+        if (tail.size > 128) tail.delete(tail.keys().next().value!);
+      }
+      head = Math.max(head, message.seq);
       drain();
     },
   };

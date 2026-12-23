@@ -9,7 +9,7 @@ const owner = crypto.randomUUID();
 process.env.KRIKBUZZ_SIMULATOR_OWNER = owner;
 const runtime = await startRuntime({
   port: PORT,
-  startSimulator: DATABASE_URL ? () => startSimulator({ db: getDb(), owner }) : undefined,
+  startSimulator: DATABASE_URL ? (onBall) => startSimulator({ db: getDb(), owner, onBall }) : undefined,
 });
 console.log(JSON.stringify({ port: runtime.port, gatewayRss: process.memoryUsage.rss() }));
 
