@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import type { Innings, MatchSnapshot } from "@/lib/contracts";
+import type { BallEvent, Innings, MatchSnapshot } from "@/lib/contracts";
 
 const home = {
   name: "Harbour Hawks",
@@ -33,7 +33,7 @@ export async function seedMatch(db: PrismaClient, matchId = "demo") {
   });
 }
 
-export function inning(value: number): Innings {
+function inning(value: number): Innings {
   if (value !== 1 && value !== 2) throw new Error("Invalid stored innings");
   return value;
 }
@@ -54,4 +54,32 @@ export function readMatch(db: PrismaClient, matchId: string) {
     };
     return { snapshot, game, version: match.version };
   });
+}
+
+// The caller captures through from a committed snapshot before starting replay.
+export async function readBalls(
+  db: PrismaClient, matchId: string, since: number, through: number,
+): Promise<BallEvent[]> {
+  const events: BallEvent[] = [];
+  let cursor = since;
+  while (cursor < through) {
+    const page = await db.ball.findMany({
+      where: { matchId, seq: { gt: cursor, lte: through } },
+      orderBy: { seq: "asc" },
+      take: 256,
+      omit: { id: true },
+    });
+    if (!page.length) throw new Error("Missing delivery in replay");
+    for (const ball of page) {
+      if (ball.seq !== cursor + 1) throw new Error("Missing delivery in replay");
+      events.push({
+        ...ball,
+        type: "ball",
+        innings: inning(ball.innings),
+        timestamp: ball.timestamp.toISOString(),
+      });
+      cursor = ball.seq;
+    }
+  }
+  return events;
 }

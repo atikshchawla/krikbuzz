@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { seedMatch, readMatch } from "../../lib/server/db/match";
+import { seedMatch, readMatch, readBalls } from "../../lib/server/db/match";
 import { acquireLease, commitDelivery, type Delivery } from "../../lib/server/db/delivery";
 import { testDatabase } from "./database";
 
@@ -78,4 +78,48 @@ test("a rejected over update rolls back the inserted ball and cursor together", 
   await expect(commitDelivery(db, lease, delivery)).rejects.toThrow("Unexpected over");
   expect(await db.ball.count({ where: { matchId } })).toBe(0);
   expect((await readMatch(db, matchId)).snapshot.seq).toBe(0);
+});
+
+test("a chase closes the partial over and the next game continues the replay cursor", async () => {
+  const matchId = "rollover";
+  await seedMatch(db, matchId);
+  const first = (await acquireLease(db, matchId, "sim"))!;
+  const gameId = first.gameId;
+  const opener = wide(gameId);
+  await commitDelivery(db, first, opener);
+  const last = wide(gameId);
+  last.ball.attempt = 2;
+  last.ball.wicket = { player: "Ari Shah", kind: "run out" };
+  last.ball.extras.wides = 0;
+  last.ball.score = { runs: 1, wickets: 10, legalBalls: 1, target: null };
+  last.end = "innings";
+  last.predictionTarget = { gameId, innings: 2, over: 1 };
+  const tick = async (delivery: Delivery) =>
+    commitDelivery(db, (await acquireLease(db, matchId, "sim"))!, delivery);
+  await tick(last);
+  expect(await db.over.findFirst({ where: { gameId, innings: 1, over: 2 } }))
+    .toMatchObject({ state: "void" });
+
+  const nextId = crypto.randomUUID();
+  const chase = wide(gameId);
+  chase.ball.innings = 2;
+  chase.ball.extras.wides = 2;
+  chase.ball.score = { runs: 2, wickets: 0, legalBalls: 0, target: 2 };
+  chase.end = { result: "Summit Foxes won" };
+  chase.predictionTarget = { gameId: nextId, innings: 1, over: 1 };
+  await tick(chase);
+  expect((await readMatch(db, matchId)).game.result).toBe("Summit Foxes won");
+  expect(await db.over.findFirst({ where: { gameId, innings: 2 } }))
+    .toMatchObject({ state: "complete", runs: 2 });
+
+  const openingBall = await tick(wide(nextId));
+  expect(openingBall).toMatchObject({ gameId: nextId, seq: 4 });
+  expect((await readMatch(db, matchId)).snapshot).toMatchObject({ gameId: nextId, seq: 4 });
+  expect(await db.game.count({ where: { matchId } })).toBe(2);
+  const replay = await readBalls(db, matchId, 1, 3);
+  expect(replay).toEqual([
+    { ...last.ball, type: "ball", matchId, gameId, seq: 2 },
+    { ...chase.ball, type: "ball", matchId, gameId, seq: 3 },
+  ]);
+  expect(await readBalls(db, matchId, 3, 4)).toEqual([openingBall]);
 });
