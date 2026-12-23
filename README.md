@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Krikbuzz Live
 
-## Getting Started
+T20 match centre built with Next.js App Router, React, TypeScript and Tailwind.
+The foundation serves a placeholder at `/` and a public liveness check at
+`GET /api/health`. See [the delivery plan](PLAN.md) for feature ownership and the
+evaluator contract.
 
-First, run the development server:
+## Local development
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use Node.js 22 and Bun 1.3.11. Bun manages packages and runs tests. Node runs
+Next.js. No account, database or provider credentials are needed to get started.
+
+```sh
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [the app](http://localhost:3000) or [the health endpoint](http://localhost:3000/api/health).
+Health returns HTTP 200 with exactly `{"status":"ok"}` and `Cache-Control: no-store`.
+It checks whether the web process can respond. It does not contact MongoDB,
+Redis or any cloud provider.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Verification
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+CI runs the following after the frozen install on pull requests to main and
+pushes to main.
 
-## Learn More
+```sh
+bun run lint
+bun run typecheck
+bun run test:unit
+bun run build
+bun run test:contract
+```
 
-To learn more about Next.js, take a look at the following resources:
+- Type checking generates Next.js route definitions and checks the public API
+  and event shapes in [tests/types](tests/types/contracts.ts).
+- Unit tests use Bun's test runner and isolated inputs.
+- Contract tests need a fresh build. They launch and stop Node production
+  servers on ephemeral loopback ports. Run `bun run start` separately only
+  for manual production testing.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Configuration
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Leave unused settings blank. Copy the names from [.env.example](.env.example)
+into ignored `.env.local` or the host's secret store. Set `PORT` in the shell
+or host before launch. The default is 3000. Keep credentials server-side and
+out of Git. Replace any previously shared database credentials before use.
 
-## Deploy on Vercel
+[Server configuration](lib/server/config.ts) is validated when Next.js loads its
+configuration. Malformed values fail startup with the setting name. Checks
+cover format and presence only. Integrations will require their own settings
+when enabled by the corresponding feature.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Settings | Expected values when supplied |
+| --- | --- |
+| `DATABASE_URL` | MongoDB or MongoDB SRV URL with a database name |
+| `REDIS_URL` | TLS URL using `rediss://` |
+| `SESSION_SECRET` | At least 32 random characters |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Both OAuth settings together |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Both Workers AI settings together |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Both Web Push keys together |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Shared contracts
+
+Use type-only imports from [lib/contracts.ts](lib/contracts.ts) in servers and
+clients. Validate untrusted input at each route. The types describe parsed
+values and public JSON. Innings and over numbers start at one. A replay
+cursor of zero includes all deliveries. Only a `ball` event advances the
+per-match cursor, including across games. Keep commentary references in
+`ballSeq` and refresh auxiliary data independently on reconnect.

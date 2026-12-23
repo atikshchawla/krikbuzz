@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
+import { readConfig } from "./lib/server/config";
+
+readConfig(process.env);
 
 const nextConfig: NextConfig = {
-  /* config options here */
   experimental: {
     agentFeedback: true,
   },
