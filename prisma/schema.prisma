@@ -1,0 +1,237 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  fan
+  admin
+}
+
+model User {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  /// Store the trimmed, lowercase address.
+  email        String     @unique
+  name         String
+  passwordHash String?
+  role         Role       @default(fan)
+  createdAt    DateTime   @default(now())
+  identities   Identity[]
+  sessions     Session[]
+}
+
+model Identity {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  provider String
+  subject  String
+  userId   String @db.ObjectId
+  user     User   @relation(fields: [userId], references: [id])
+
+  @@unique([provider, subject])
+  @@index([userId])
+}
+
+model Session {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash String    @unique
+  userId    String    @db.ObjectId
+  user      User      @relation(fields: [userId], references: [id])
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([userId, expiresAt])
+}
+
+model Match {
+  id            String   @id @map("_id")
+  currentGameId String
+  seq           Int      @default(0)
+  version       Int      @default(0)
+  leaseOwner    String?
+  leaseUntil    DateTime @default("1970-01-01T00:00:00Z")
+}
+
+type Team {
+  name    String
+  players String[]
+}
+
+type Score {
+  runs       Int
+  wickets    Int
+  legalBalls Int
+  target     Int?
+}
+
+type PredictionTarget {
+  gameId  String
+  innings Int
+  over    Int
+}
+
+model Game {
+  id               String            @id @default(uuid()) @map("_id")
+  matchId          String
+  home             Team
+  away             Team
+  innings          Int
+  score            Score
+  predictionTarget PredictionTarget?
+  /// Private reducer state needed to resume play.
+  state            Json
+  result           String?
+  startedAt        DateTime          @default(now())
+  endedAt          DateTime?
+
+  @@index([matchId, startedAt])
+}
+
+enum OverState {
+  open
+  locked
+  complete
+  void
+}
+
+model Over {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  gameId    String
+  innings   Int
+  over      Int
+  state     OverState @default(open)
+  runs      Int       @default(0)
+  attempts  Int       @default(0)
+  settledAt DateTime?
+
+  @@unique([gameId, innings, over])
+}
+
+type Extras {
+  wides   Int
+  noBalls Int
+  byes    Int
+  legByes Int
+}
+
+type Wicket {
+  player String
+  kind   String
+}
+
+model Ball {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  matchId    String
+  seq        Int
+  gameId     String
+  innings    Int
+  over       Int
+  attempt    Int
+  striker    String
+  nonStriker String
+  bowler     String
+  batRuns    Int
+  extras     Extras
+  wicket     Wicket?
+  timestamp  DateTime
+  score      Score
+
+  @@unique([matchId, seq])
+  @@index([gameId, innings, seq])
+}
+
+model Job {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  kind        String
+  sourceId    String
+  attempts    Int       @default(0)
+  retryAt     DateTime  @default(now())
+  leaseOwner  String?
+  leaseUntil  DateTime?
+  completedAt DateTime?
+
+  @@unique([kind, sourceId])
+  @@index([kind, completedAt, retryAt])
+}
+
+model Prediction {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  gameId      String
+  innings     Int
+  over        Int
+  userId      String   @db.ObjectId
+  bucket      String
+  submittedAt DateTime @default(now())
+  points      Int?
+
+  @@unique([gameId, innings, over, userId])
+}
+
+model Standing {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  gameId String
+  userId String @db.ObjectId
+  points Int    @default(0)
+
+  @@unique([gameId, userId])
+  @@index([gameId, points(sort: Desc), userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  matchId   String
+  authorId  String   @db.ObjectId
+  text      String
+  timestamp DateTime @default(now())
+
+  @@index([matchId, timestamp, id])
+}
+
+model Commentary {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ballId    String   @unique @db.ObjectId
+  text      String
+  model     String
+  createdAt DateTime @default(now())
+}
+
+type Highlight {
+  text     String
+  ballSeqs Int[]
+}
+
+model Summary {
+  id         String      @id @default(auto()) @map("_id") @db.ObjectId
+  gameId     String
+  innings    Int
+  highlights Highlight[]
+  model      String
+  createdAt  DateTime    @default(now())
+
+  @@unique([gameId, innings])
+}
+
+model PushSubscription {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  endpoint String  @unique
+  p256dh   String
+  auth     String
+  matchId  String
+  wickets  Boolean @default(true)
+
+  @@index([matchId, wickets])
+}
+
+model PushDelivery {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  subscriptionId String    @db.ObjectId
+  matchId        String
+  seq            Int
+  sentAt         DateTime?
+
+  @@unique([subscriptionId, matchId, seq])
+}

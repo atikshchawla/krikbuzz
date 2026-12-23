@@ -17,6 +17,7 @@ Use Node 22 and Bun 1.3.11. From the repository root run
 
 ```sh
 bun install --frozen-lockfile
+bun run db:generate
 bun run build
 bun build runtime/main.ts runtime/hub.ts --target=node --packages=external --outdir=build --entry-naming='[name].mjs'
 node build/main.mjs
