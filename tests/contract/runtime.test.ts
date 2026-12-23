@@ -40,6 +40,8 @@ test("a gateway with one simulator owner serves production health and drains onc
 function upgrade(origin: string, path: string) {
   return new Promise<string>((resolve, reject) => {
     const ws = new WebSocket(origin.replace("http:", "ws:") + path);
+    const timeout = setTimeout(() => ws.close(), 3000);
+    ws.addEventListener("close", () => clearTimeout(timeout));
     ws.onclose = ({ code, reason }) => code === 1000 ? resolve(reason) : reject(new Error("Rejected"));
     ws.onerror = () => reject(new Error("Rejected"));
   });

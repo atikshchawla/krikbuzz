@@ -25,7 +25,7 @@ export function startHubs(server: Server) {
     socket.on("error", () => socket.destroy());
     const url = request.url ?? "";
     if (url.split("?")[0] !== "/ws") return socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
-    const params = new URLSearchParams(url.slice(4));
+    const params = new URLSearchParams(url.slice("/ws?".length));
     const matches = params.getAll("matchId");
     const cursors = params.getAll("since");
     if (!(socket instanceof Socket) || request.method !== "GET" ||

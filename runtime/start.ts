@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer, request } from "node:http";
+import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import type { AddressInfo } from "node:net";
@@ -9,6 +9,17 @@ import { startHubs } from "./upgrades";
 const loopback = "127.0.0.1";
 
 type Cleanup = () => Promise<void>;
+
+// Each leg has its own connection and transfer framing. Node re-chunks streams.
+function forwarded(headers: IncomingHttpHeaders) {
+  const copy = { ...headers };
+  for (const name of [
+    "connection", "keep-alive", "proxy-connection", "transfer-encoding",
+    "upgrade", "te", "trailer", "proxy-authorization", "proxy-authenticate",
+    ...(headers.connection?.split(",") ?? []),
+  ]) delete copy[name.trim().toLowerCase()];
+  return copy;
+}
 
 export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   port: number;
@@ -44,7 +55,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
       await Promise.all([closed, stopSimulator?.()]);
     } finally {
       next.kill();
-      await exited;
+      await Promise.all([exited, hubs.exited]);
       clearTimeout(deadline);
     }
   }
@@ -53,27 +64,27 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   try {
     // Let the OS select a free private port, as in the foundation test harness.
     const output = createInterface({ input: next.stdout });
-    const upstream = await new Promise<URL>((resolve, reject) => {
+    const addressReady = new Promise<URL>((resolve, reject) => {
       output.on("line", (line) => {
         const address = line.match(/http:\/\/127\.0\.0\.1:\d+/);
         if (address) resolve(new URL(address[0]));
       });
       output.once("close", () => reject(new Error("Next.js failed to start")));
     });
+    const [upstream] = await Promise.all([addressReady, hubs.ready]);
     const health = await fetch(new URL("/api/health", upstream));
     if (health.status !== 200 || await health.text() !== '{"status":"ok"}') {
       throw new Error("Next.js health check failed");
     }
-    await hubs.ready;
     clearTimeout(timeout);
     stopSimulator = await startSimulator?.();
     server.on("request", (req, res) => {
       const proxy = request({
         hostname: loopback, port: upstream.port, path: req.url,
-        method: req.method, headers: req.headers, agent: false,
+        method: req.method, headers: forwarded(req.headers), agent: false,
       }, (response) => {
         if (req.url === "/api/health") res.setHeader("X-Runtime-Boot", boot);
-        res.writeHead(response.statusCode ?? 502, response.headers);
+        res.writeHead(response.statusCode ?? 502, forwarded(response.headers));
         response.on("error", () => res.destroy()).pipe(res);
       });
       proxy.on("error", () => {
@@ -81,6 +92,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
         res.writeHead(502).end();
       });
       res.on("close", () => proxy.destroy());
+      req.on("error", () => proxy.destroy());
       req.pipe(proxy);
     });
     server.listen(port, host);
