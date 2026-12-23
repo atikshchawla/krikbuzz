@@ -123,3 +123,27 @@ test("a chase closes the partial over and the next game continues the replay cur
   ]);
   expect(await readBalls(db, matchId, 3, 4)).toEqual([openingBall!]);
 });
+
+test("the next over can start even when predictions were unavailable", async () => {
+  const matchId = "no-predictions";
+  await seedMatch(db, matchId);
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    const lease = (await acquireLease(db, matchId, "sim"))!;
+    const delivery = wide(lease.gameId);
+    delivery.predictionTarget = null;
+    if (attempt === 6) delivery.end = "over";
+    delivery.ball.attempt = attempt;
+    delivery.ball.extras.wides = 0;
+    delivery.ball.score.runs = 0;
+    delivery.ball.score.legalBalls = attempt;
+    await commitDelivery(db, lease, delivery);
+  }
+
+  const next = (await acquireLease(db, matchId, "sim"))!;
+  const second = wide(next.gameId);
+  second.ball.over = 2;
+  second.ball.score.legalBalls = 6;
+  second.predictionTarget = null;
+  expect(await commitDelivery(db, next, second)).toMatchObject({ over: 2, seq: 7 });
+  expect(await readBalls(db, matchId, 0, 7)).toHaveLength(7);
+});

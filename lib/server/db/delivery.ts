@@ -102,10 +102,15 @@ export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Deliver
         predictionTarget.innings !== 1 || predictionTarget.over !== 1)) {
       throw new Error("Expected next game's opening over");
     }
-    if (predictionTarget) {
+    // Prediction availability must never gate the next delivery.
+    const nextOver = predictionTarget ?? (
+      end === "over" ? { gameId, innings, over: over + 1 } :
+      end === "innings" ? { gameId, innings: 2, over: 1 } : null
+    );
+    if (nextOver) {
       await tx.over.upsert({
-        where: { gameId_innings_over: predictionTarget },
-        create: predictionTarget,
+        where: { gameId_innings_over: nextOver },
+        create: nextOver,
         update: {},
       });
     }
