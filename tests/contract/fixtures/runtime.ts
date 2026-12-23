@@ -1,12 +1,18 @@
 import { startRuntime } from "../../../runtime/start";
+import { getDb } from "../../../lib/server/db/client";
+import { startSimulator } from "../../../lib/server/simulator";
 
 let owners = 0;
 const runtime = await startRuntime({
   port: 0,
   host: "127.0.0.1",
-  async startSimulator() {
+  async startSimulator(onBall) {
     owners++;
-    return async () => { owners--; };
+    const stop = await startSimulator({ db: getDb(), owner: process.env.KRIKBUZZ_SIMULATOR_OWNER, onBall });
+    return async () => {
+      await stop();
+      owners--;
+    };
   },
 });
 if (owners !== 1) throw new Error("Expected one owner at startup");

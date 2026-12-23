@@ -1,74 +1,145 @@
-async function health(origin: string, wake: boolean) {
+import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
+import WebSocket from "ws";
+import type { BallEvent, BallsResponse, LiveEvent, MatchesResponse } from "../lib/contracts";
+
+async function health(origin: URL, wake: boolean) {
   const signal = AbortSignal.timeout(wake ? 90_000 : 10_000);
   do {
-    const response = await fetch(new URL("/api/health", origin), {
-      signal, redirect: "error",
-    });
+    const start = Date.now();
+    const response = await fetch(new URL("/api/health", origin), { signal, redirect: "error" });
+    const end = Date.now();
     const boot = response.headers.get("x-runtime-boot");
-    const body = await response.text();
-    if (response.status === 200 && boot && body === '{"status":"ok"}') return boot;
-    // Render can serve a loading page while the sleeping instance starts.
+    const clock = Number(response.headers.get("x-runtime-time"));
+    if (response.ok && boot && clock && await response.text() === '{"status":"ok"}') {
+      return { boot, rttMs: end - start, offsetMs: clock - (start + end) / 2 };
+    }
     if (!wake || boot) break;
-    await Bun.sleep(2000);
+    await delay(2000);
   } while (!signal.aborted);
-  throw new Error("Gateway health did not pass");
+  throw new Error("Gateway health or timing headers unavailable");
 }
 
-function upgrade(url: URL) {
-  return new Promise<string>((resolve, reject) => {
-    const ws = new WebSocket(url);
-    const timeout = setTimeout(() => {
-      reject(new Error("Upgrade timed out"));
-      ws.close();
-    }, 10_000);
-    ws.onclose = ({ code, reason }) => {
-      clearTimeout(timeout);
-      if (code === 1000 && ["probe-1", "probe-2"].includes(reason)) resolve(reason);
-      else reject(new Error("Unexpected probe close"));
-    };
-    ws.onerror = () => {
-      clearTimeout(timeout);
-      reject(new Error("Upgrade failed"));
-    };
+async function read<T>(origin: URL, path: string): Promise<T> {
+  const res = await fetch(new URL(path, origin), {
+    signal: AbortSignal.timeout(10_000), redirect: "error",
   });
+  if (!res.ok) throw new Error("Match read failed: " + res.status);
+  return res.json();
 }
 
-export async function probe(origin: string, clients: number, wake = false) {
-  const url = new URL(origin);
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
-    !(url.protocol === "https:" || (local && url.protocol === "http:"))) {
-    throw new Error("Expected a public HTTPS or loopback HTTP origin");
-  }
-  if (![2, 50].includes(clients)) throw new Error("Use 2 or 50 clients");
-  const start = performance.now();
-  const boot = await health(origin, wake);
-  const ready = performance.now();
-  const ws = new URL("/ws?matchId=demo&since=0", origin);
-  ws.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  const results = await Promise.all(Array.from({ length: clients }, () => upgrade(ws)));
-  const hubs = ["probe-1", "probe-2"].map((id) => results.filter((r) => r === id).length);
-  if (hubs.includes(0)) throw new Error("Only one hub responded");
+function connect(origin: URL, since: number) {
+  const url = new URL("/ws?matchId=demo&since=" + since, origin);
+  url.protocol = origin.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(url, { handshakeTimeout: 10_000 });
+  const events: { ball: BallEvent; received: number }[] = [];
+  let failure: string | undefined;
+  let hub = "";
+  socket.on("upgrade", (res) => { hub = String(res.headers["x-runtime-hub"] ?? ""); });
+  socket.on("error", () => { failure = "WebSocket error"; });
+  socket.on("close", () => { failure ??= "WebSocket closed early"; });
+  socket.on("message", (data) => {
+    const received = Date.now();
+    try {
+      const ball = JSON.parse(data.toString()) as LiveEvent;
+      if (ball.type !== "ball") return;
+      const expected = since + events.length + 1;
+      if (ball.matchId !== "demo" || ball.seq !== expected) {
+        failure ??= "Unexpected delivery, expected demo sequence " + expected;
+      }
+      events.push({ ball, received });
+    } catch {
+      failure = "Invalid event JSON";
+    }
+  });
   return {
-    boot, hubs, healthMs: Math.round(ready - start),
-    upgradeBatchMs: Math.round(performance.now() - ready),
+    socket, events,
+    get hub() { return hub; },
+    async through(seq: number) {
+      const deadline = Date.now() + 25_000;
+      while (!failure && since + events.length < seq) {
+        if (Date.now() >= deadline) throw new Error("Timed out waiting for sequence " + seq);
+        await delay(15);
+      }
+      if (failure) throw new Error(failure);
+    },
   };
 }
 
-if (import.meta.main) {
+async function probe(origin: URL, clients: number, previous?: BallEvent) {
+  const start = Date.now();
+  const first = await health(origin, true);
+  const healthMs = Date.now() - start;
+  const clocks = [first, await health(origin, false), await health(origin, false)];
+  const { boot, offsetMs, rttMs } = clocks.sort((a, b) => a.rttMs - b.rttMs)[0];
+  const { matches } = await read<MatchesResponse>(origin, "/api/matches");
+  const demo = matches.find((m) => m.matchId === "demo");
+  if (!demo) throw new Error("Missing demo snapshot");
+  const since = previous ? previous.seq - 1 : demo.seq;
+  const live = Array.from({ length: clients }, () => connect(origin, since));
+  const guest = connect(origin, since);
+  let returning: ReturnType<typeof connect> | undefined;
   try {
-    const origin = process.argv[2];
-    const clients = process.argv.includes("--50") ? 50 : 2;
-    const initial = await probe(origin, clients, true);
-    console.log(JSON.stringify(initial));
-    if (process.argv.includes("--sleep")) {
-      await Bun.sleep(16 * 60_000);
-      const resumed = await probe(origin, clients, true);
-      console.log(JSON.stringify(resumed));
-      if (resumed.boot === initial.boot) throw new Error("No restart observed");
+    // Exclude startup replay and the first common ball from live timing.
+    const baseline = demo.seq + 1;
+    await Promise.all([...live, guest].map((viewer) => viewer.through(baseline)));
+    if (previous && !isDeepStrictEqual(previous, guest.events[0].ball)) {
+      throw new Error("Stored ball changed across restart");
     }
-  } catch {
-    console.error("Runtime probe failed. Verify origin, health, both hubs and expected restart.");
-    process.exitCode = 1;
+    guest.socket.terminate();
+    await Promise.all(live.map((viewer) => viewer.through(baseline + 5)));
+    const reconnect = Date.now();
+    returning = connect(origin, baseline);
+    await returning.through(baseline + 5);
+    const replayMs = returning.events[4].received - reconnect;
+    const through = baseline + 6;
+    await Promise.all([...live, returning].map((viewer) => viewer.through(through)));
+    const { balls } = await read<BallsResponse>(origin, "/api/matches/demo/balls?since=" + since);
+    const delays: number[] = [];
+    for (const viewer of [...live, guest, returning]) {
+      for (const { ball, received } of viewer.events) {
+        if (!isDeepStrictEqual(ball, balls[ball.seq - since - 1])) {
+          throw new Error("History mismatch at sequence " + ball.seq);
+        }
+        if (viewer !== guest && viewer !== returning && ball.seq > baseline && ball.seq <= through) {
+          delays.push(received + offsetMs - Date.parse(ball.timestamp));
+        }
+      }
+    }
+    const hubs = ["1", "2"].map((id) => live.filter((v) => v.hub === id).length);
+    if (hubs.includes(0)) throw new Error("Cannot verify both X-Runtime-Hub headers");
+    delays.sort((a, b) => a - b);
+    const percentile = (p: number) => delays[Math.ceil(delays.length * p) - 1];
+    console.log(JSON.stringify({
+      boot, healthMs, hubs, baseline, through, samples: delays.length, offsetMs, rttMs,
+      timing: "pre-write timestamp to receipt, clock-adjusted",
+      p50Ms: percentile(0.5), p95Ms: percentile(0.95), maxMs: percentile(1),
+      replayed: 5, replayMs, replayHub: returning.hub,
+    }));
+    if (percentile(1) > 1000) throw new Error("Observed timestamp-to-receipt delay over 1 s");
+    return { boot, last: balls[through - since - 1] };
+  } finally {
+    for (const viewer of [...live, guest, returning]) viewer?.socket.terminate();
   }
 }
+
+async function main() {
+  const origin = new URL(process.argv[2]);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
+  if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash ||
+    !(origin.protocol === "https:" || (local && origin.protocol === "http:"))) {
+    throw new Error("Expected a public HTTPS or loopback HTTP origin");
+  }
+  const clients = process.argv.includes("--50") ? 50 : 2;
+  const initial = await probe(origin, clients);
+  if (process.argv.includes("--sleep")) {
+    await delay(16 * 60_000);
+    const resumed = await probe(origin, clients, initial.last);
+    if (resumed.boot === initial.boot) throw new Error("No restart observed");
+  }
+}
+
+main().catch((error) => {
+  console.error("Delivery probe failed.", error.code === "ERR_INVALID_URL" ? "Invalid origin" : error.message);
+  process.exitCode = 1;
+});

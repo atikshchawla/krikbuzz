@@ -3,6 +3,7 @@ import { once } from "node:events";
 import type { IncomingHttpHeaders, Server } from "node:http";
 import { Socket } from "node:net";
 import type { LiveQuery } from "../lib/contracts";
+import { createFeed, type FeedMessage, type FeedRequest } from "./feed";
 
 export type Upgrade = {
   url: string;
@@ -16,9 +17,17 @@ export function startHubs(server: Server) {
     serialization: "advanced",
   }));
   const exited = Promise.all(hubs.map((hub) => once(hub, "exit")));
+  const feed = createFeed();
   const ready = Promise.all(hubs.map(async (hub) => {
     const [status] = await Promise.race([once(hub, "message"), once(hub, "exit")]);
     if (status !== "ready") throw new Error("Hub failed to start");
+    const send = (message: FeedMessage) => {
+      if (hub.connected) hub.send(message, (error) => {
+        if (error && hub.connected) hub.disconnect();
+      });
+    };
+    hub.on("message", (request: FeedRequest) => void feed.receive(send, request));
+    hub.once("disconnect", () => feed.disconnect(send));
   }));
   let cursor = 0;
   server.on("upgrade", (request, socket, head) => {
@@ -46,7 +55,9 @@ export function startHubs(server: Server) {
   return {
     ready,
     exited,
+    publish: feed.publish,
     stop() {
+      feed.stop();
       for (const hub of hubs) if (hub.connected) hub.disconnect();
     },
   };

@@ -1,9 +1,30 @@
-import { beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { PrismaClient } from "@prisma/client";
+import { MongoMemoryReplSet } from "mongodb-memory-server-core";
+import { seedMatch } from "@/lib/server/db/match";
+import type { AuthResponse } from "@/lib/contracts";
+import { deliver } from "@/lib/server/simulator";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { probe } from "../../runtime/probe";
+
+const env = {
+  DATABASE_URL: "", SESSION_SECRET: crypto.randomUUID(),
+  KRIKBUZZ_SIMULATOR_OWNER: crypto.randomUUID(),
+};
+let replica: MongoMemoryReplSet;
+let db: PrismaClient;
 
 beforeAll(async () => {
+  replica = await MongoMemoryReplSet.create({
+    binary: { version: "8.0.40" }, replSet: { count: 1, ip: "127.0.0.1" },
+  });
+  env.DATABASE_URL = replica.getUri("krikbuzz_test");
+  const push = Bun.spawn(["bun", "run", "prisma", "db", "push", "--skip-generate"], {
+    env: { ...process.env, ...env }, stdout: "ignore",
+  });
+  expect(await push.exited).toBe(0);
+  db = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  await seedMatch(db);
   await Bun.build({
     entrypoints: ["tests/contract/fixtures/runtime.ts", "runtime/hub.ts"],
     outdir: "build/test",
@@ -11,10 +32,16 @@ beforeAll(async () => {
     packages: "external",
     naming: "[name].mjs",
   });
-});
+}, 60_000);
+
+afterAll(async () => {
+  await db?.$disconnect();
+  await replica?.stop();
+}, 20_000);
 
 async function withRuntime(check: (origin: string) => Promise<void>) {
   const server = spawn("node", ["build/test/runtime.mjs"], {
+    env: { ...process.env, ...env },
     stdio: ["pipe", "pipe", "inherit"],
     windowsHide: true,
   });
@@ -32,31 +59,120 @@ async function withRuntime(check: (origin: string) => Promise<void>) {
 }
 
 function upgrade(origin: string, path: string) {
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const ws = new WebSocket(origin.replace("http:", "ws:") + path);
-    const timeout = setTimeout(() => ws.close(), 3000);
+    const timeout = setTimeout(() => { reject(new Error("Timed out")); ws.close(); }, 3000);
     ws.addEventListener("close", () => clearTimeout(timeout));
-    ws.onclose = ({ code, reason }) => code === 1000 ? resolve(reason) : reject(new Error("Rejected"));
+    ws.onopen = () => { resolve(); ws.close(); };
     ws.onerror = () => reject(new Error("Rejected"));
   });
 }
 
-test("uncached health and both hubs recover after restarting the single simulator owner", async () => {
-  let lastBoot = "";
-  for (let boot = 0; boot < 2; boot++) {
-    await withRuntime(async (origin) => {
-      const response = await fetch(origin + "/api/health");
-      expect(response.status).toBe(200);
-      expect(response.headers.get("cache-control")).toContain("no-store");
-      expect(await response.text()).toBe('{"status":"ok"}');
-      const report = await probe(origin, 50);
-      expect(report.hubs).toEqual([25, 25]);
-      expect(report.boot).not.toBe(lastBoot);
-      lastBoot = report.boot;
-      console.log(JSON.stringify(report));
+test("a guest receives every stored ball after the cursor, including extras", async () => {
+  await seedMatch(db, "replay");
+  const first = await deliver(db, "replay", "test", { wides: 1 });
+  const second = await deliver(db, "replay", "test", { batRuns: 4 });
+  await withRuntime(async (origin) => {
+    for (const since of [0, 1]) {
+      const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=replay&since=" + since);
+      const events: unknown[] = [];
+      try {
+        await new Promise<void>((resolve, reject) => {
+          ws.onmessage = ({ data }) => {
+            events.push(JSON.parse(data));
+            if (events.length === 2 - since) resolve();
+          };
+          ws.onclose = () => reject(new Error("Closed before replay"));
+        });
+        expect(events).toEqual([first, second].slice(since));
+      } finally {
+        ws.close();
+      }
+    }
+  });
+}, 20_000);
+
+test("both hubs recover a final admin commit within one second without another tick", async () => {
+  const id = "admin";
+  await seedMatch(db, id);
+  const first = await deliver(db, id, env.KRIKBUZZ_SIMULATOR_OWNER, {});
+  await withRuntime(async (origin) => {
+    const signup = await fetch(origin + "/api/auth/signup", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: crypto.randomUUID() + "@example.test", name: "Test", password: crypto.randomUUID(),
+      }),
     });
-  }
-}, 40_000);
+    const { token, user } = await signup.json() as AuthResponse;
+    await db.user.update({ where: { id: user.id }, data: { role: "admin" } });
+    const viewers = [1, 2].map(() => {
+      const socket = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=admin&since=0");
+      const replay = Promise.withResolvers<unknown>();
+      const live = Promise.withResolvers<unknown>();
+      socket.onmessage = ({ data }) => {
+        replay.resolve(JSON.parse(data));
+        socket.onmessage = ({ data }) => live.resolve(JSON.parse(data));
+      };
+      return { socket, replay, live };
+    });
+    try {
+      expect(await Promise.all(viewers.map((v) => v.replay.promise))).toEqual([first, first]);
+      const response = await fetch(origin + "/api/matches/admin/simulate", {
+        method: "POST", headers: { authorization: "Bearer " + token },
+      });
+      expect(response.status).toBe(200);
+      const event = await response.json();
+      const events = await Promise.race([
+        Promise.all(viewers.map((v) => v.live.promise)),
+        Bun.sleep(1000).then(() => []),
+      ]);
+      expect(events).toEqual([event, event]);
+    } finally {
+      for (const viewer of viewers) viewer.socket.close();
+    }
+  });
+}, 20_000);
+
+test("50 viewers match stored play, a guest replays five balls and a restart preserves the cursor", async () => {
+  let boot = "";
+  let last = 0;
+  await withRuntime(async (origin) => {
+    const response = await fetch(origin + "/api/health");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.text()).toBe('{"status":"ok"}');
+    boot = response.headers.get("x-runtime-boot")!;
+    const probe = Bun.spawn(["node", "--experimental-strip-types", "runtime/probe.ts", origin, "--50"], {
+      stdout: "pipe", stderr: "inherit",
+    });
+    const output = await new Response(probe.stdout).text();
+    expect(await probe.exited).toBe(0);
+    console.log(output);
+    const report = JSON.parse(output);
+    expect(report).toMatchObject({ boot, hubs: [25, 25], replayed: 5, samples: 300 });
+    expect(report.maxMs).toBeLessThan(1000);
+    last = report.through;
+  });
+  await withRuntime(async (origin) => {
+    const response = await fetch(origin + "/api/health");
+    expect(response.headers.get("x-runtime-boot")).not.toBe(boot);
+    const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=demo&since=" + (last - 1));
+    const received: unknown[] = [];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        ws.onmessage = ({ data }) => {
+          received.push(JSON.parse(data));
+          if (received.length === 2) resolve();
+        };
+        ws.onclose = () => reject(new Error("Stream stopped after restart"));
+      });
+      const history = await fetch(origin + "/api/matches/demo/balls?since=" + (last - 1));
+      expect(received).toEqual((await history.json()).balls.slice(0, 2));
+      expect(received).toMatchObject([{ seq: last }, { seq: last + 1 }]);
+    } finally {
+      ws.close();
+    }
+  });
+}, 70_000);
 
 test("upgrades require the exact path, one match and a safe nonnegative cursor", async () => {
   await withRuntime(async (origin) => {

@@ -7,6 +7,7 @@
     "db:seed": "bun scripts/seed.ts",
     "db:smoke": "bun scripts/smoke.ts",
     "test:integration": "node scripts/local-replica.mjs",
+    "probe": "node --experimental-strip-types runtime/probe.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

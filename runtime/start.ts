@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import type { AddressInfo } from "node:net";
 import { startHubs } from "./upgrades";
+import type { BallEvent } from "../lib/contracts";
 
 const loopback = "127.0.0.1";
 
@@ -24,7 +25,7 @@ function forwarded(headers: IncomingHttpHeaders) {
 export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   port: number;
   host?: string;
-  startSimulator?: () => Promise<Cleanup>;
+  startSimulator?: (publish: (ball: BallEvent) => void) => Promise<Cleanup>;
 }) {
   const next = spawn(process.execPath, [
     createRequire(import.meta.url).resolve("next/dist/bin/next"),
@@ -77,13 +78,16 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
       throw new Error("Next.js health check failed");
     }
     clearTimeout(timeout);
-    stopSimulator = await startSimulator?.();
+    stopSimulator = await startSimulator?.(hubs.publish);
     server.on("request", (req, res) => {
       const proxy = request({
         hostname: loopback, port: upstream.port, path: req.url,
         method: req.method, headers: forwarded(req.headers), agent: false,
       }, (response) => {
-        if (req.url === "/api/health") res.setHeader("X-Runtime-Boot", boot);
+        if (req.url === "/api/health") {
+          res.setHeader("X-Runtime-Boot", boot);
+          res.setHeader("X-Runtime-Time", Date.now());
+        }
         res.writeHead(response.statusCode ?? 502, forwarded(response.headers));
         response.on("error", () => res.destroy()).pipe(res);
       });

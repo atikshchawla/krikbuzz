@@ -33,7 +33,7 @@ afterAll(async () => {
   await replica?.stop();
 }, 20_000);
 
-test("public matches reflect the latest committed score and eligible prediction without private state", async () => {
+test("public matches and the guest home reflect the latest committed score without private state", async () => {
   const matches = async () => {
     const res = await fetch(url("/api/matches"));
     expect(res.status).toBe(200);
@@ -42,13 +42,20 @@ test("public matches reflect the latest committed score and eligible prediction 
   };
   const { matches: [demo] } = await matches();
   expect(demo).toMatchObject({ matchId: "demo", seq: 0, predictionTarget: { over: 1 } });
-  await deliver(db, "demo", "contract", { batRuns: 4 });
+  const delivery = await deliver(db, "demo", "contract", { batRuns: 4 });
   expect(await matches()).toEqual({ matches: [{
     matchId: "demo", gameId: demo.gameId, innings: 1, seq: 1,
     battingTeam: "Harbour Hawks", bowlingTeam: "Summit Foxes",
     score: { runs: 4, wickets: 0, legalBalls: 1, target: null },
     predictionTarget: { gameId: demo.gameId, innings: 1, over: 2 },
   }] });
+  const response = await fetch(url("/"));
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect(html).toContain('href="/login"');
+  expect(html).toContain("Harbour Hawks");
+  expect(html).toContain("4/0");
+  expect(html).toContain(delivery!.bowler + " to " + delivery!.striker);
 });
 
 test("history returns every attempt after a single safe cursor in sequence order", async () => {

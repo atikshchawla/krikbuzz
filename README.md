@@ -1,9 +1,10 @@
 # Krikbuzz Live
 
 T20 match centre built with Next.js App Router, React, TypeScript and Tailwind.
-The foundation serves a placeholder at `/` and a public liveness check at
-`GET /api/health`. See [the delivery plan](PLAN.md) for feature ownership and the
-evaluator contract.
+Guests can follow the live score and recent deliveries at `/`. The
+[gateway](docs/free-cloud-runtime.md) runs the simulator and both WebSocket
+hubs. See [live delivery](docs/live-feed.md) for replay and smoke tests and
+[the delivery plan](PLAN.md) for the evaluator contract.
 
 ## Local development
 
@@ -15,6 +16,11 @@ bun install --frozen-lockfile
 bun run db:generate
 bun run dev
 ```
+
+Plain Next.js serves HTTP. Without a database the home page shows a retry
+option. For the live match, follow the [storage setup](docs/storage.md)
+and [gateway commands](docs/free-cloud-runtime.md#run-locally). The contract
+suite runs the complete stack against an isolated replica without credentials.
 
 Open [the app](http://localhost:3000) or [the health endpoint](http://localhost:3000/api/health).
 Health returns HTTP 200 with exactly `{"status":"ok"}` and `Cache-Control: no-store`.

@@ -1,10 +1,8 @@
 # Free cloud runtime
 
-The gateway serves the production Next.js app and two WebSocket transport
-probes on one origin. A successful upgrade closes normally with reason
-`probe-1` or `probe-2`. Both hubs share one machine and still serve probes.
-With `DATABASE_URL` configured, the gateway also runs the
-[T20 simulator](t20-simulator.md) and serves persisted scores over HTTP.
+The gateway serves the production Next.js app and two WebSocket hubs on one
+origin. Both hubs share one machine. Configure `DATABASE_URL` for the
+[T20 simulator](t20-simulator.md), stored scores and [live delivery](live-feed.md).
 
 **Demo caveat.** [Render Free](https://render.com/docs/free) sleeps after
 15 minutes without inbound HTTP or WebSocket traffic. Waking can take
@@ -14,7 +12,9 @@ files disappear on sleep and restart.
 
 ## Run locally
 
-Use Node 22 and Bun 1.3.11. From the repository root run
+Use Node 22 and Bun 1.3.11. Complete the [storage setup](storage.md)
+on a disposable replica and set `DATABASE_URL` in the shell. From the
+repository root run
 
 ```sh
 bun install --frozen-lockfile
@@ -28,17 +28,14 @@ Set `PORT` in the process environment to override 3000. Leave the server
 running and run these from another terminal.
 
 ```sh
-bun runtime/probe.ts http://127.0.0.1:3000
-bun runtime/probe.ts http://127.0.0.1:3000 --50
+bun run probe http://127.0.0.1:3000
+bun run probe http://127.0.0.1:3000 --50
 ```
 
-The probe checks the exact health JSON and the close reasons from both
-hubs. It reports the boot identifier, per-hub counts, time to health and
-elapsed time for the concurrent handshake batch, including closes. This
-measures transport setup. Live latency requires stored deliveries.
-After the Next.js build, `bun run test:contract` also boots a fresh gateway
-twice, verifies a new boot ID, exercises 50 upgrades per boot and checks
-invalid requests and simulator cleanup. The test startup hook uses a counter.
+The [probe](live-feed.md#delivery-probe) checks actual ball messages against
+HTTP history. After the Next.js build, `bun run test:contract` starts a
+disposable replica and checks 50 viewers, five-ball replay, gateway restart,
+admin delivery, invalid upgrades and simulator cleanup.
 
 ## Render handoff
 
@@ -47,21 +44,21 @@ invalid requests and simulator cleanup. The test startup hook uses a counter.
    workspace without a payment method to prevent paid overflow. Select
    the Free instance and confirm manual deployment. The Blueprint declares
    one web service and no additional resources.
-2. Deploy the merged commit from `main` when authorized. No credentials
-   are needed for the gateway probes. Render supplies `PORT`, terminates TLS
+2. Deploy the merged commit from `main` when authorized. Configure the
+   database on the server. Render supplies `PORT`, terminates TLS
    and sends HTTPS and [WSS](https://render.com/docs/websocket) to the same
    public listener. The health path is `/api/health`. The gateway checks
    Next.js once on startup. There is no scheduled traffic.
 3. Set `ORIGIN` to the public HTTPS origin without credentials or query
-   parameters. Run `bun runtime/probe.ts "$ORIGIN" --50`. Check logs for
+   parameters. Run `bun run probe "$ORIGIN" --50`. Check logs for
    distinct hub PIDs and the dashboard for service memory, CPU and egress.
    Record baseline and peak usage, plus remaining quotas, with the commit.
-4. Close other clients. Run `bun runtime/probe.ts "$ORIGIN" --sleep`.
+4. Close other clients. Run `bun run probe "$ORIGIN" --sleep`.
    It samples once, waits 16 minutes in silence and probes again. During
    startup it permits up to 90 seconds for a loading page to clear.
    An unchanged boot ID fails the test. Confirm sleep in Render events
-   because an unrelated restart also changes the ID. Recheck stored
-   sequence continuity after storage and simulation land.
+   because an unrelated restart also changes the ID. The second sample
+   replays the last measured ball and checks continuity from there.
 5. To roll back, restore the previous successful deployment in Render or
    suspend the new service. The gateway makes no schema changes.
 
@@ -90,9 +87,8 @@ chat limit separately when its implementation lands.
   The database lease fences overlapping deployments.
 - [upgrades.ts](../runtime/upgrades.ts) validates the exact `/ws` path,
   `matchId` and integer `since`, then transfers the socket, headers and
-  unread bytes to a hub over Node IPC. Replace the probe close in
-  [handleUpgrade](../runtime/hub.ts) with live subscription and ordered
-  replay. Replace the close-reason assertion with a feed probe at that time.
+  unread bytes to a hub over Node IPC. The [feed](../runtime/feed.ts)
+  shares committed events, history reads and gap checks across the hubs.
 
 ## Capacity and evidence
 
@@ -110,10 +106,11 @@ Day 1 observations on Windows with Node 22.16 and Bun 1.3.11
 | Check | Result |
 | --- | --- |
 | Production gateway and Next.js plus two hub PIDs | Summed working set 224.1 MiB idle, 228.4 MiB just after the batch |
-| Loopback HTTP and 50 native upgrades | 24 ms health, 58 ms batch, 25 closes per hub |
+| Initial transport-only baseline | 24 ms health, 58 ms batch, 25 closes per hub |
 | Local TLS Valkey 9.0.3 | Both subscribers received the publication |
 | Remote Redis TLS from the development machine | Both received one 36-byte publication, 260 ms including setup and unsubscribe |
-| Render HTTPS, WSS, idle wake, real memory and quota use | Pending deployment |
+| Local live delivery | [50 viewers, replay and restart](live-feed.md#local-verification-and-rollback) |
+| Render live delivery, idle wake, real memory and quota use | Pending verification with the delivery probe |
 
 Local working sets can double-count shared pages and miss peaks. Repeat
 with real match storage, simulation, persistent clients and fan-out before
