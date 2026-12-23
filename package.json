@@ -16,6 +16,7 @@
     "test:contract": "bun test ./tests/contract"
   },
   "dependencies": {
+    "@node-rs/argon2": "2.2.2",
     "@prisma/client": "6.19.3",
     "next": "16.5.3",
     "react": "19.3.1",
