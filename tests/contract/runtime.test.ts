@@ -4,11 +4,11 @@ import { createInterface } from "node:readline";
 
 async function withRuntime(check: (origin: string) => Promise<void>) {
   await Bun.build({
-    entrypoints: ["tests/contract/fixtures/runtime.ts"],
+    entrypoints: ["tests/contract/fixtures/runtime.ts", "runtime/hub.ts"],
     outdir: "build/test",
     target: "node",
     packages: "external",
-    naming: "runtime.mjs",
+    naming: "[name].mjs",
   });
   const server = spawn("node", ["build/test/runtime.mjs"], {
     stdio: ["pipe", "pipe", "inherit"],
@@ -33,5 +33,35 @@ test("a gateway with one simulator owner serves production health and drains onc
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(await response.text()).toBe('{"status":"ok"}');
+  });
+}, 20_000);
+
+function upgrade(origin: string, path: string) {
+  return new Promise<string>((resolve, reject) => {
+    const ws = new WebSocket(origin.replace("http:", "ws:") + path);
+    ws.onclose = ({ code, reason }) => code === 1000 ? resolve(reason) : reject(new Error("Rejected"));
+    ws.onerror = () => reject(new Error("Rejected"));
+  });
+}
+
+test("native upgrades reach both probe hubs across a restart", async () => {
+  for (let boot = 0; boot < 2; boot++) {
+    await withRuntime(async (origin) => {
+      const path = "/ws?matchId=demo&since=0";
+      expect(await upgrade(origin, path)).toBe("probe-1");
+      expect(await upgrade(origin, path)).toBe("probe-2");
+    });
+  }
+}, 40_000);
+
+test("upgrades require the exact path, one match and a safe nonnegative cursor", async () => {
+  await withRuntime(async (origin) => {
+    for (const path of [
+      "/other?matchId=demo&since=0", "/ws?since=0", "/ws?matchId=demo",
+      "/ws?matchId=demo&since=-1", "/ws?matchId=demo&since=1.5",
+      "/ws?matchId=demo&since=9007199254740992", "/ws?matchId=demo&since=1&since=2",
+    ]) {
+      await expect(upgrade(origin, path)).rejects.toThrow("Rejected");
+    }
   });
 }, 20_000);

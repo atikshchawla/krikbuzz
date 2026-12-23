@@ -4,6 +4,7 @@ import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import type { AddressInfo } from "node:net";
+import { startHubs } from "./upgrades";
 
 const loopback = "127.0.0.1";
 
@@ -24,6 +25,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   });
   const exited = once(next, "exit");
   const server = createServer();
+  const hubs = startHubs(server);
   let stopSimulator: Cleanup | undefined;
   let stopping: Promise<void> | undefined;
   function stop() {
@@ -31,6 +33,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   }
 
   async function shutdown() {
+    hubs.stop();
     const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     const deadline = setTimeout(() => {
       server.closeAllConnections();
@@ -60,6 +63,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
     if (health.status !== 200 || await health.text() !== '{"status":"ok"}') {
       throw new Error("Next.js health check failed");
     }
+    await hubs.ready;
     clearTimeout(timeout);
     stopSimulator = await startSimulator?.();
     server.on("request", (req, res) => {
@@ -79,7 +83,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
     });
     server.listen(port, host);
     await once(server, "listening");
-    void exited.then(() => {
+    void Promise.race([exited, hubs.exited]).then(() => {
       if (!stopping) {
         process.exitCode = 1;
         void stop();
