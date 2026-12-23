@@ -4,9 +4,12 @@ import { startSimulator } from "../lib/server/simulator";
 import { startRuntime } from "./start";
 
 const { PORT, DATABASE_URL } = readConfig(process.env);
+// Let the Next child submit one authorized delivery under this gateway's lease.
+const owner = crypto.randomUUID();
+process.env.KRIKBUZZ_SIMULATOR_OWNER = owner;
 const runtime = await startRuntime({
   port: PORT,
-  startSimulator: DATABASE_URL ? () => startSimulator({ db: getDb() }) : undefined,
+  startSimulator: DATABASE_URL ? () => startSimulator({ db: getDb(), owner }) : undefined,
 });
 console.log(JSON.stringify({ port: runtime.port, gatewayRss: process.memoryUsage.rss() }));
 

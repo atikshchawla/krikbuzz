@@ -1,11 +1,15 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { PrismaClient } from "@prisma/client";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
+import type { AuthResponse } from "@/lib/contracts";
 import { seedMatch } from "@/lib/server/db/match";
 import { deliver } from "@/lib/server/simulator";
 import { productionServer } from "./server";
 
-const env: Record<string, string> = {};
+const env: Record<string, string> = {
+  SESSION_SECRET: crypto.randomUUID(),
+  KRIKBUZZ_SIMULATOR_OWNER: crypto.randomUUID(),
+};
 let replica: MongoMemoryReplSet;
 let db: PrismaClient;
 
@@ -70,3 +74,32 @@ test("anonymous and unverified admin triggers fail closed", async () => {
     expect(res.status).toBe(401);
   }
 });
+
+test("a fan cannot change the score and an admin commits one delivery under the active lease", async () => {
+  const id = "authorized";
+  await seedMatch(db, id);
+  const first = await deliver(db, id, env.KRIKBUZZ_SIMULATOR_OWNER, { batRuns: 1 });
+  const signup = await fetch(url("/api/auth/signup"), {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Test fan", email: crypto.randomUUID() + "@example.test", password: crypto.randomUUID(),
+    }),
+  });
+  expect(signup.status).toBe(200);
+  const { user, token } = await signup.json() as AuthResponse;
+  const simulate = () => fetch(url("/api/matches/" + id + "/simulate"), {
+    method: "POST", headers: { authorization: "Bearer " + token },
+  });
+  const history = async () => (await fetch(url("/api/matches/" + id + "/balls?since=0"))).json();
+  expect((await simulate()).status).toBe(403);
+  expect(await history()).toEqual({ balls: [first] });
+
+  // Change only this disposable fixture's server-side role, retaining the same session.
+  await db.user.update({ where: { id: user.id }, data: { role: "admin" } });
+  const res = await simulate();
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toContain("no-store");
+  const event = await res.json();
+  expect(event).toMatchObject({ type: "ball", matchId: id, seq: 2, attempt: 2 });
+  expect(await history()).toEqual({ balls: [first, event] });
+}, 15_000);

@@ -43,10 +43,16 @@ finishes switch the prediction target immediately.
   contiguous replay, then apply buffered events above that mark. Repair
   gaps and missed final publishes against storage. Only committed balls
   advance the cursor, including across game boundaries.
-- `POST /api/matches/:id/simulate` currently returns 401 for every request.
-  After shared authentication merges, apply `requireAdmin(request)` and
-  use the same fenced writer for a single delivery. Never start a timer
-  from the route.
+- With [authentication](email-auth.md) configured, send an admin bearer
+  token to `POST /api/matches/:id/simulate` to commit one delivery and
+  return the public ball. No body is needed. Missing or invalid sessions
+  return 401, fans 403, unknown matches 404 and lost lease races 409.
+  The gateway generates a fresh owner ID at boot and passes it to the
+  Next child via `KRIKBUZZ_SIMULATOR_OWNER`. Leave this internal variable
+  unset in deployment configuration. Each process uses the same fenced
+  writer, and only the gateway runs a timer. Admin events committed by
+  Next are visible through storage, so include them in the hub's
+  high-water checks even when the gateway callback is quiet.
 
 ## Verification
 
@@ -60,6 +66,8 @@ used one disposable replica across two boots. Each time, reading history
 after five ticks recovered exactly five new events. The first boot returned
 sequences 1 through 5, the second 6 through 10. Eight within-boot timestamp
 intervals ranged from 2,487 to 2,516 ms. These measure delivery generation.
+A repeat with auth enabled returned 403 for a fan, committed sequence 11
+for an admin and continued automatically at sequence 12.
 Public hosting, Atlas latency, sleep recovery and WebSocket delivery still
 need independent verification.
 
