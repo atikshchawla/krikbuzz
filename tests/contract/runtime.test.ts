@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { PrismaClient } from "@prisma/client";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { seedMatch } from "@/lib/server/db/match";
+import type { AuthResponse } from "@/lib/contracts";
 import { deliver } from "@/lib/server/simulator";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -87,6 +88,47 @@ test("a guest receives every stored ball after the cursor, including extras", as
       } finally {
         ws.close();
       }
+    }
+  });
+}, 20_000);
+
+test("both hubs recover a final admin commit within one second without another tick", async () => {
+  const id = "admin";
+  await seedMatch(db, id);
+  const first = await deliver(db, id, env.KRIKBUZZ_SIMULATOR_OWNER, {});
+  await withRuntime(async (origin) => {
+    const signup = await fetch(origin + "/api/auth/signup", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: crypto.randomUUID() + "@example.test", name: "Test", password: crypto.randomUUID(),
+      }),
+    });
+    const { token, user } = await signup.json() as AuthResponse;
+    await db.user.update({ where: { id: user.id }, data: { role: "admin" } });
+    const viewers = [1, 2].map(() => {
+      const socket = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=admin&since=0");
+      const replay = Promise.withResolvers<unknown>();
+      const live = Promise.withResolvers<unknown>();
+      socket.onmessage = ({ data }) => {
+        replay.resolve(JSON.parse(data));
+        socket.onmessage = ({ data }) => live.resolve(JSON.parse(data));
+      };
+      return { socket, replay, live };
+    });
+    try {
+      expect(await Promise.all(viewers.map((v) => v.replay.promise))).toEqual([first, first]);
+      const response = await fetch(origin + "/api/matches/admin/simulate", {
+        method: "POST", headers: { authorization: "Bearer " + token },
+      });
+      expect(response.status).toBe(200);
+      const event = await response.json();
+      const events = await Promise.race([
+        Promise.all(viewers.map((v) => v.live.promise)),
+        Bun.sleep(1000).then(() => []),
+      ]);
+      expect(events).toEqual([event, event]);
+    } finally {
+      for (const viewer of viewers) viewer.socket.close();
     }
   });
 }, 20_000);

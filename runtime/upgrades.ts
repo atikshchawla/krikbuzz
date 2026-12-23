@@ -56,6 +56,7 @@ export function startHubs(server: Server) {
     ready,
     exited,
     stop() {
+      feed.stop();
       for (const hub of hubs) if (hub.connected) hub.disconnect();
     },
   };

@@ -17,6 +17,27 @@ export function createFeed() {
   const readers = new Map<string, Set<Send>>();
   const pages = new Map<string, Promise<BallEvent[]>>();
 
+  // Next's admin writer runs in a different process. One indexed projection
+  // covers all active matches, even if its commit is the last one for a while.
+  let checking = false;
+  async function checkHeads() {
+    if (checking || !readers.size) return;
+    checking = true;
+    try {
+      const matches = await getDb().match.findMany({
+        where: { id: { in: [...readers.keys()] } }, select: { id: true, seq: true },
+      });
+      for (const { id: matchId, seq } of matches) {
+        for (const send of readers.get(matchId) ?? []) send({ type: "head", matchId, seq });
+      }
+    } catch {
+      console.error("Live sequence check failed");
+    } finally {
+      checking = false;
+    }
+  }
+  const timer = setInterval(checkHeads, 450).unref();
+
   function leave(send: Send, matchId: string) {
     const room = readers.get(matchId);
     room?.delete(send);
@@ -58,6 +79,7 @@ export function createFeed() {
 
   return {
     receive,
+    stop: () => clearInterval(timer),
     disconnect(send: Send) {
       for (const id of readers.keys()) leave(send, id);
     },
