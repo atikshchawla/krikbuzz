@@ -7,6 +7,7 @@ services:
     autoDeployTrigger: "off"
     buildCommand: >-
       bun install --frozen-lockfile &&
+      bun run db:generate &&
       bun run build &&
       bun build runtime/main.ts runtime/hub.ts --target=node --packages=external --outdir=build --entry-naming='[name].mjs'
     startCommand: node build/main.mjs
