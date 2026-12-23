@@ -117,3 +117,24 @@ test("logout revokes one session across browser and bearer access", async () => 
   expect(status(await requireUser(bearer(token)))).toBe(401);
   expect(status(await requireUser(bearer(first.token)))).toBe(200);
 });
+
+test("the admin command creates a new admin and cannot promote an existing fan", async () => {
+  function provision(input: ReturnType<typeof fan>) {
+    const child = Bun.spawnSync(["bun", "scripts/provision-admin.ts"], {
+      stdin: Buffer.from(JSON.stringify(input)),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output = child.stdout.toString() + child.stderr.toString();
+    expect(output.includes(input.password) || output.includes(input.email)).toBe(false);
+    return child.exitCode;
+  }
+  const admin = fan();
+  expect(provision(admin)).toBe(0);
+  const { token } = await (await login(post(admin))).json() as AuthResponse;
+  expect(status(await requireAdmin(bearer(token)))).toBe(200);
+  const existing = fan();
+  const signedUp = await (await signup(post(existing))).json() as AuthResponse;
+  expect(provision({ ...existing, email: existing.email.toUpperCase() })).toBe(1);
+  expect(status(await requireAdmin(bearer(signedUp.token)))).toBe(403);
+});
