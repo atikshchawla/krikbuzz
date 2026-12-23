@@ -5,6 +5,7 @@
   "scripts": {
     "db:generate": "prisma generate",
     "db:seed": "bun scripts/seed.ts",
+    "db:smoke": "bun scripts/smoke.ts",
     "test:integration": "node scripts/local-replica.mjs",
     "dev": "next dev",
     "build": "next build",

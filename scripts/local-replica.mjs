@@ -21,7 +21,11 @@ async function run(...args) {
 }
 
 try {
+  await run("run", "prisma", "validate");
+  await run("run", "db:smoke");
   await run("run", "prisma", "db", "push", "--skip-generate");
+  await run("run", "db:seed");
+  await run("run", "db:smoke");
   await run("test", "./tests/integration");
 } finally {
   await replica.stop();
