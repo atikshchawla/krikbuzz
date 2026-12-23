@@ -1,0 +1,91 @@
+// Public JSON only. IDs and timestamps travel as strings, never database objects.
+export type Innings = 1 | 2;
+export type PredictionBucket = "0-5" | "6-10" | "11+";
+export type HealthResponse = { status: "ok" };
+export type MatchParams = { id: string };
+export type BallsQuery = { since: number };
+export type LiveQuery = BallsQuery & { matchId: string };
+
+export type LoginRequest = { email: string; password: string };
+export type SignupRequest = LoginRequest & { name: string };
+export type AuthResponse = {
+  token: string;
+  user: { id: string; email: string; name: string; role: "fan" | "admin" };
+};
+
+export type OverPredictionRequest = {
+  innings: Innings;
+  over: number;
+  bucket: PredictionBucket;
+};
+export type PredictionTarget = Omit<OverPredictionRequest, "bucket"> & {
+  gameId: string;
+};
+export type ChatRequest = { text: string };
+export type AskRequest = { question: string };
+export type AskResponse = { answer: string; sourceSeq?: number };
+
+export type Score = {
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  target: number | null;
+};
+
+export type MatchSnapshot = {
+  matchId: string;
+  gameId: string;
+  seq: number;
+  battingTeam: string;
+  bowlingTeam: string;
+  innings: Innings;
+  score: Score;
+  predictionTarget: PredictionTarget | null;
+};
+export type MatchesResponse = { matches: MatchSnapshot[] };
+
+export type BallEvent = {
+  type: "ball";
+  matchId: string;
+  gameId: string;
+  seq: number;
+  innings: Innings;
+  over: number;
+  attempt: number;
+  striker: string;
+  nonStriker: string;
+  bowler: string;
+  batRuns: number;
+  extras: { wides: number; noBalls: number; byes: number; legByes: number };
+  wicket: { player: string; kind: string } | null;
+  timestamp: string;
+  score: Score;
+};
+
+export type BallsResponse = { balls: BallEvent[] };
+
+export type ChatMessage = {
+  id: string;
+  author: { id: string; name: string };
+  text: string;
+  timestamp: string;
+};
+export type LeaderboardResponse = {
+  gameId: string;
+  standings: { userId: string; name: string; points: number; rank: number }[];
+};
+
+// Only a committed ball advances the per-match replay cursor.
+export type LiveEvent =
+  | BallEvent
+  | ({ matchId: string } & (
+      | { type: "commentary"; ballSeq: number; text: string }
+      | { type: "chat"; message: ChatMessage }
+      | ({ type: "leaderboard" } & LeaderboardResponse)
+      | {
+          type: "summary";
+          gameId: string;
+          innings: Innings;
+          highlights: [string, string, string];
+        }
+    ));
