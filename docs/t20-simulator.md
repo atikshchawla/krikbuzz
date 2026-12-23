@@ -7,7 +7,8 @@ Use Node 22 and Bun 1.3.11. Configure a named replica-set database in
 shared database for local tests. Start the [production gateway](free-cloud-runtime.md)
 to run the simulator. The gateway seeds `demo` once and schedules one attempted
 delivery every 2.5 seconds. Plain `next start` serves HTTP only. Without the
-database setting the gateway still supports the transport probes.
+database setting the gateway still serves health checks, but live scores
+and [WebSocket replay](live-feed.md) require storage.
 
 Each tick acquires or renews a 10-second lease. The writer checks the lease
 version, sequence and game before scoring. The storage transaction checks
