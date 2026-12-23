@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { probe } from "../../runtime/probe";
 
 async function withRuntime(check: (origin: string) => Promise<void>) {
   await Bun.build({
@@ -45,11 +46,14 @@ function upgrade(origin: string, path: string) {
 }
 
 test("native upgrades reach both probe hubs across a restart", async () => {
+  let lastBoot = "";
   for (let boot = 0; boot < 2; boot++) {
     await withRuntime(async (origin) => {
-      const path = "/ws?matchId=demo&since=0";
-      expect(await upgrade(origin, path)).toBe("probe-1");
-      expect(await upgrade(origin, path)).toBe("probe-2");
+      const report = await probe(origin, 50);
+      expect(report.hubs).toEqual([25, 25]);
+      expect(report.boot).not.toBe(lastBoot);
+      lastBoot = report.boot;
+      console.log(JSON.stringify(report));
     });
   }
 }, 40_000);

@@ -25,6 +25,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   });
   const exited = once(next, "exit");
   const server = createServer();
+  const boot = crypto.randomUUID();
   const hubs = startHubs(server);
   let stopSimulator: Cleanup | undefined;
   let stopping: Promise<void> | undefined;
@@ -71,6 +72,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
         hostname: loopback, port: upstream.port, path: req.url,
         method: req.method, headers: req.headers, agent: false,
       }, (response) => {
+        if (req.url === "/api/health") res.setHeader("X-Runtime-Boot", boot);
         res.writeHead(response.statusCode ?? 502, response.headers);
         response.on("error", () => res.destroy()).pipe(res);
       });
