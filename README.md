@@ -12,6 +12,7 @@ Next.js. No account, database or provider credentials are needed to get started.
 
 ```sh
 bun install --frozen-lockfile
+bun run db:generate
 bun run dev
 ```
 
@@ -26,9 +27,11 @@ CI runs the following after the frozen install on pull requests to main and
 pushes to main.
 
 ```sh
+bun run db:generate
 bun run lint
 bun run typecheck
 bun run test:unit
+bun run test:integration
 bun run build
 bun run test:contract
 ```
@@ -36,6 +39,8 @@ bun run test:contract
 - Type checking generates Next.js route definitions and checks the public API
   and event shapes in [tests/types](tests/types/contracts.ts).
 - Unit tests use Bun's test runner and isolated inputs.
+- [Storage integration tests](docs/storage.md) start a disposable MongoDB
+  replica set. The first run downloads the server binary.
 - Contract tests need a fresh build. They launch and stop Node production
   servers on ephemeral loopback ports. Run `bun run start` separately only
   for manual production testing.
