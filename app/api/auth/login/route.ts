@@ -1,9 +1,11 @@
 import { hash, verify } from "@node-rs/argon2";
-import { authError, newSession, publicUser, signedIn } from "@/lib/server/auth";
+import { authError, checkCredentialsRequest, newSession, publicUser, signedIn } from "@/lib/server/auth";
 import { parseLogin } from "@/lib/server/credentials";
 import { getDb } from "@/lib/server/db/client";
 
 export async function POST(request: Request) {
+  const invalid = checkCredentialsRequest(request);
+  if (invalid) return invalid;
   const input = parseLogin(await request.json().catch(() => null));
   if (!input) return authError(400, "Check your email and password.");
   try {
@@ -24,7 +26,7 @@ export async function POST(request: Request) {
 
     const session = newSession();
     await db.session.create({ data: { userId: user.id, ...session.data } });
-    return signedIn(session.token, user);
+    return signedIn(session, user);
   } catch {
     return authError(503, "Sign-in is temporarily unavailable.");
   }

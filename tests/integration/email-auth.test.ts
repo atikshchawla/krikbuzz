@@ -2,6 +2,9 @@ import { afterAll, expect, test } from "bun:test";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import type { AuthResponse } from "@/lib/contracts";
+import { requireAdmin, requireUser } from "@/lib/server/auth";
+import { POST as logout } from "@/app/api/auth/logout/route";
+import { GET as currentSession } from "@/app/api/auth/session/route";
 import { testDatabase } from "./database";
 
 const db = testDatabase();
@@ -57,4 +60,60 @@ test("login verifies credentials and issues a fresh session without returning a 
   const second = await response.json() as AuthResponse;
   expect(second.user).toEqual(first.user);
   expect(Boolean(second.token) && second.token !== first.token).toBe(true);
+});
+
+function bearer(token: string) {
+  return post({}, { authorization: "Bearer " + token });
+}
+
+function status(result: AuthResponse["user"] | Response) {
+  return result instanceof Response ? result.status : 200;
+}
+
+test("the simulator guard denies guests, invalid and expired sessions, and authenticated fans", async () => {
+  expect(status(await requireAdmin(post({})))).toBe(401);
+  expect(status(await requireAdmin(bearer(crypto.randomUUID())))).toBe(401);
+  const { token, user } = await (await signup(post(fan()))).json() as AuthResponse;
+  expect(await requireUser(bearer(token))).toEqual(user);
+  expect(status(await requireAdmin(bearer(token)))).toBe(403);
+  await db.session.updateMany({ where: { userId: user.id }, data: { expiresAt: new Date(0) } });
+  expect(status(await requireUser(bearer(token)))).toBe(401);
+});
+
+test("only same-origin browser writes can establish or use the session cookie", async () => {
+  const origin = "https://match.test";
+  const input = fan();
+  const foreign = { origin: "https://other.test" };
+  expect((await signup(post(input, foreign))).status).toBe(403);
+  expect((await login(post(input, foreign))).status).toBe(403);
+  expect((await signup(post(input, { "content-type": "text/plain" }))).status).toBe(415);
+  const response = await signup(post(input, { origin }));
+  const header = response.headers.get("set-cookie") ?? "";
+  for (const flag of ["HttpOnly", "SameSite=Lax", "Secure", "Path=/", "Expires="]) {
+    expect(header.includes(flag)).toBe(true);
+  }
+  const cookie = header.split(";")[0];
+  const { user } = await response.json() as AuthResponse;
+  expect(await requireUser(post({}, { origin, cookie }))).toEqual(user);
+  expect(status(await requireUser(post({}, { cookie })))).toBe(403);
+  expect(status(await requireUser(post({}, { ...foreign, cookie })))).toBe(403);
+  expect(status(await requireUser(post({}, { origin, cookie, authorization: "Bearer invalid" })))).toBe(401);
+});
+
+test("logout revokes one session across browser and bearer access", async () => {
+  const input = fan();
+  const first = await (await signup(post(input))).json() as AuthResponse;
+  const response = await login(post(input));
+  const cookie = response.headers.get("set-cookie")!.split(";")[0];
+  const { token } = await response.json() as AuthResponse;
+  const request = new Request("https://match.test/api/auth/session", { headers: { cookie } });
+  const active = await currentSession(request);
+  expect(await active.json()).toEqual({ user: first.user });
+  expect(active.headers.get("cache-control")).toBe("no-store");
+  const result = await logout(post({}, { cookie, origin: "https://match.test" }));
+  expect(result.status).toBe(204);
+  expect(result.headers.get("set-cookie")?.includes("1970")).toBe(true);
+  expect((await currentSession(request)).status).toBe(401);
+  expect(status(await requireUser(bearer(token)))).toBe(401);
+  expect(status(await requireUser(bearer(first.token)))).toBe(200);
 });
