@@ -157,3 +157,81 @@ model Job {
   @@unique([kind, sourceId])
   @@index([kind, completedAt, retryAt])
 }
+
+model Prediction {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  gameId      String
+  innings     Int
+  over        Int
+  userId      String   @db.ObjectId
+  bucket      String
+  submittedAt DateTime @default(now())
+  points      Int?
+
+  @@unique([gameId, innings, over, userId])
+}
+
+model Standing {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  gameId String
+  userId String @db.ObjectId
+  points Int    @default(0)
+
+  @@unique([gameId, userId])
+  @@index([gameId, points(sort: Desc), userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  matchId   String
+  authorId  String   @db.ObjectId
+  text      String
+  timestamp DateTime @default(now())
+
+  @@index([matchId, timestamp, id])
+}
+
+model Commentary {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ballId    String   @unique @db.ObjectId
+  text      String
+  model     String
+  createdAt DateTime @default(now())
+}
+
+type Highlight {
+  text     String
+  ballSeqs Int[]
+}
+
+model Summary {
+  id         String      @id @default(auto()) @map("_id") @db.ObjectId
+  gameId     String
+  innings    Int
+  highlights Highlight[]
+  model      String
+  createdAt  DateTime    @default(now())
+
+  @@unique([gameId, innings])
+}
+
+model PushSubscription {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  endpoint String  @unique
+  p256dh   String
+  auth     String
+  matchId  String
+  wickets  Boolean @default(true)
+
+  @@index([matchId, wickets])
+}
+
+model PushDelivery {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  subscriptionId String    @db.ObjectId
+  matchId        String
+  seq            Int
+  sentAt         DateTime?
+
+  @@unique([subscriptionId, matchId, seq])
+}

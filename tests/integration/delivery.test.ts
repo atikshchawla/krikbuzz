@@ -121,5 +121,5 @@ test("a chase closes the partial over and the next game continues the replay cur
     { ...last.ball, type: "ball", matchId, gameId, seq: 2 },
     { ...chase.ball, type: "ball", matchId, gameId, seq: 3 },
   ]);
-  expect(await readBalls(db, matchId, 3, 4)).toEqual([openingBall]);
+  expect(await readBalls(db, matchId, 3, 4)).toEqual([openingBall!]);
 });

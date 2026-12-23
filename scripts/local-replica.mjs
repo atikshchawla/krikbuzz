@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 
 // Only the binary is cached. Each run owns a fresh temporary data directory.
@@ -7,17 +8,21 @@ const replica = await MongoMemoryReplSet.create({
   replSet: { count: 1, ip: "127.0.0.1" },
 });
 
-try {
+async function run(...args) {
   const url = replica.getUri("krikbuzz_test");
-  const options = {
+  // Keep the event loop free to drain mongod output during index creation.
+  const child = spawn("bun", args, {
     env: { ...process.env, DATABASE_URL: url, LOCAL_TEST_DATABASE_URL: url },
     stdio: "inherit",
     windowsHide: true,
-  };
-  execFileSync("bun", ["run", "prisma", "db", "push", "--skip-generate"], options);
-  execFileSync("bun", ["test", "./tests/integration"], options);
-} catch (error) {
-  process.exitCode = error.status || 1;
+  });
+  const [code] = await once(child, "exit");
+  if (code !== 0) throw new Error(`bun ${args.join(" ")} failed`);
+}
+
+try {
+  await run("run", "prisma", "db", "push", "--skip-generate");
+  await run("test", "./tests/integration");
 } finally {
   await replica.stop();
 }
