@@ -1,9 +1,9 @@
-import { expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { probe } from "../../runtime/probe";
 
-async function withRuntime(check: (origin: string) => Promise<void>) {
+beforeAll(async () => {
   await Bun.build({
     entrypoints: ["tests/contract/fixtures/runtime.ts", "runtime/hub.ts"],
     outdir: "build/test",
@@ -11,6 +11,9 @@ async function withRuntime(check: (origin: string) => Promise<void>) {
     packages: "external",
     naming: "[name].mjs",
   });
+});
+
+async function withRuntime(check: (origin: string) => Promise<void>) {
   const server = spawn("node", ["build/test/runtime.mjs"], {
     stdio: ["pipe", "pipe", "inherit"],
     windowsHide: true,
@@ -28,15 +31,6 @@ async function withRuntime(check: (origin: string) => Promise<void>) {
   }
 }
 
-test("a gateway with one simulator owner serves production health and drains once", async () => {
-  await withRuntime(async (origin) => {
-    const response = await fetch(origin + "/api/health");
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(await response.text()).toBe('{"status":"ok"}');
-  });
-}, 20_000);
-
 function upgrade(origin: string, path: string) {
   return new Promise<string>((resolve, reject) => {
     const ws = new WebSocket(origin.replace("http:", "ws:") + path);
@@ -47,10 +41,14 @@ function upgrade(origin: string, path: string) {
   });
 }
 
-test("native upgrades reach both probe hubs across a restart", async () => {
+test("uncached health and both hubs recover after restarting the single simulator owner", async () => {
   let lastBoot = "";
   for (let boot = 0; boot < 2; boot++) {
     await withRuntime(async (origin) => {
+      const response = await fetch(origin + "/api/health");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(await response.text()).toBe('{"status":"ok"}');
       const report = await probe(origin, 50);
       expect(report.hubs).toEqual([25, 25]);
       expect(report.boot).not.toBe(lastBoot);
