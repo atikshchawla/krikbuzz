@@ -2,8 +2,9 @@
 
 The gateway serves the production Next.js app and two WebSocket transport
 probes on one origin. A successful upgrade closes normally with reason
-`probe-1` or `probe-2`. No ball events, simulator, replay or Redis dependency
-run in the service yet. Both hubs share one machine.
+`probe-1` or `probe-2`. Both hubs share one machine and still serve probes.
+With `DATABASE_URL` configured, the gateway also runs the
+[T20 simulator](t20-simulator.md) and serves persisted scores over HTTP.
 
 **Demo caveat.** [Render Free](https://render.com/docs/free) sleeps after
 15 minutes without inbound HTTP or WebSocket traffic. Waking can take
@@ -84,10 +85,9 @@ chat limit separately when its implementation lands.
   health body. `X-Runtime-Boot` changes once per gateway start. Next.js
   exiting or loss of both hubs takes down the gateway. One surviving hub
   can accept upgrades while the service awaits a restart.
-- Supply `startSimulator` in [main.ts](../runtime/main.ts) as an async
-  function returning async cleanup. Start a single lease-guarded loop,
-  resume the persisted cursor and stop accepting ticks on cleanup.
-  The database lease must fence overlapping deployments.
+- [main.ts](../runtime/main.ts) supplies `startSimulator` when storage is
+  configured. Its async cleanup stops the loop and releases the lease.
+  The database lease fences overlapping deployments.
 - [upgrades.ts](../runtime/upgrades.ts) validates the exact `/ws` path,
   `matchId` and integer `since`, then transfers the socket, headers and
   unread bytes to a hub over Node IPC. Replace the probe close in
