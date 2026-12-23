@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "db:generate": "prisma generate",
+    "db:seed": "bun scripts/seed.ts",
     "test:integration": "node scripts/local-replica.mjs",
     "dev": "next dev",
     "build": "next build",

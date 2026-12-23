@@ -46,3 +46,67 @@ model Session {
 
   @@index([userId, expiresAt])
 }
+
+model Match {
+  id            String   @id @map("_id")
+  currentGameId String
+  seq           Int      @default(0)
+  version       Int      @default(0)
+  leaseOwner    String?
+  leaseUntil    DateTime @default("1970-01-01T00:00:00Z")
+}
+
+type Team {
+  name    String
+  players String[]
+}
+
+type Score {
+  runs       Int
+  wickets    Int
+  legalBalls Int
+  target     Int?
+}
+
+type PredictionTarget {
+  gameId  String
+  innings Int
+  over    Int
+}
+
+model Game {
+  id               String            @id @default(uuid()) @map("_id")
+  matchId          String
+  home             Team
+  away             Team
+  innings          Int
+  score            Score
+  predictionTarget PredictionTarget?
+  /// Private reducer state needed to resume play.
+  state            Json
+  result           String?
+  startedAt        DateTime          @default(now())
+  endedAt          DateTime?
+
+  @@index([matchId, startedAt])
+}
+
+enum OverState {
+  open
+  locked
+  complete
+  void
+}
+
+model Over {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  gameId    String
+  innings   Int
+  over      Int
+  state     OverState @default(open)
+  runs      Int       @default(0)
+  attempts  Int       @default(0)
+  settledAt DateTime?
+
+  @@unique([gameId, innings, over])
+}
