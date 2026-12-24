@@ -56,6 +56,12 @@ test("public matches and the guest home reflect the latest committed score witho
   expect(html).toContain("Harbour Hawks");
   expect(html).toContain("4/0");
   expect(html).toContain(delivery!.bowler + " to " + delivery!.striker);
+  const scorecard = await (await fetch(url("/?panel=scorecard"))).text();
+  expect(scorecard).toContain('href="?panel=feed"');
+  expect(scorecard).toContain('href="?panel=scorecard"');
+  expect(scorecard).toContain('aria-current="page"');
+  expect(scorecard).toContain("<table");
+  expect(scorecard).toContain("Yet to bat");
 });
 
 test("history returns every attempt after a single safe cursor in sequence order", async () => {

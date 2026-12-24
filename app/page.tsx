@@ -1,19 +1,15 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { feedSize, initialFeed } from "@/lib/live-feed";
 import { getDb } from "@/lib/server/db/client";
-import { readBalls, readMatch } from "@/lib/server/db/match";
+import { readMatchFeed } from "@/lib/server/db/match-feed";
 import { MatchCentre } from "./match-centre";
 
 async function Demo() {
   await connection();
   let feed;
   try {
-    const db = getDb();
-    const { snapshot } = await readMatch(db, "demo");
-    const history = await readBalls(db, "demo", Math.max(0, snapshot.seq - feedSize), snapshot.seq);
-    feed = initialFeed(snapshot, history);
+    feed = await readMatchFeed(getDb(), "demo");
   } catch {
     return (
       <section className="mx-auto max-w-md px-5 py-16 text-center">

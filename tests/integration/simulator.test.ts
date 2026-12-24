@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readMatchFeed } from "@/lib/server/db/match-feed";
 import { opening, reduceBall, type Outcome } from "@/lib/t20";
 import { readBalls, readMatch, seedMatch } from "@/lib/server/db/match";
 import { deliver } from "@/lib/server/simulator";
@@ -67,7 +68,24 @@ test("the final over advertises one stable opening over across each transition",
     if (seq >= 235 && seq <= 240) {
       expect(snapshot.predictionTarget).toEqual({ gameId: nextId, innings: 1, over: 1 });
     }
-    if (seq === 240) expect(current.result).toBe("Tie");
-    if (seq === 241) expect(snapshot.gameId).toBe(nextId);
+    if (seq === 240) {
+      expect(current.result).toBe("Tie");
+      const feed = await readMatchFeed(db, id);
+      expect(feed.balls).toHaveLength(36);
+      expect(feed.lineups[1]).toEqual(game.home.players);
+      expect(feed.lineups[2]).toEqual(game.away.players);
+      for (const innings of [1, 2] as const) {
+        const card = feed.scorecard[innings]!;
+        expect(card.score.legalBalls).toBe(120);
+        expect(card.batters.map((row) => row.balls)).toEqual([60, 60]);
+        expect(card.bowlers.map((row) => row.maidens)).toEqual([4, 4, 4, 4, 4]);
+      }
+    }
+    if (seq === 241) {
+      expect(snapshot.gameId).toBe(nextId);
+      const feed = await readMatchFeed(db, id);
+      expect(feed.scorecard[1]?.score.legalBalls).toBe(1);
+      expect(feed.scorecard[2]).toBeUndefined();
+    }
   }
 }, 90_000);
