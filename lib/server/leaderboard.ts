@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import type { LeaderboardResponse } from "../contracts";
+import type { LeaderboardResponse, LiveEvent } from "../contracts";
 
 export function readLeaderboard(db: PrismaClient, matchId: string): Promise<LeaderboardResponse | null> {
   return db.$transaction(async (tx) => {
@@ -25,4 +25,24 @@ export function readLeaderboard(db: PrismaClient, matchId: string): Promise<Lead
     });
     return { gameId, standings };
   });
+}
+
+type LeaderboardEvent = Extract<LiveEvent, { type: "leaderboard" }>;
+
+export function leaderboardPublisher(db: PrismaClient, publish: (event: LeaderboardEvent) => void) {
+  // Settlement runs independently. Serialize snapshots so a slow read cannot
+  // overwrite a newer broadcast while the worker drains a backlog.
+  let pending = Promise.resolve();
+  return {
+    onSettled(gameId: string) {
+      pending = pending.then(async () => {
+        const { matchId } = await db.game.findUniqueOrThrow({
+          where: { id: gameId }, select: { matchId: true },
+        });
+        const board = await readLeaderboard(db, matchId);
+        if (board?.gameId === gameId) publish({ type: "leaderboard", matchId, ...board });
+      }).catch(() => console.error("Leaderboard update unavailable"));
+    },
+    drain: () => pending,
+  };
 }
