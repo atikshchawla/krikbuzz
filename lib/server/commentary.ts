@@ -65,14 +65,7 @@ export async function runCommentary(
   for (const row of cache) if (row.text || row.retryAt > now) distinct.delete(row.id);
   if (distinct.size) {
     const written = await writeLines([...distinct.values()], generate).catch(() => new Map<string, string>());
-    for (const id of distinct.keys()) {
-      const text = written.get(id) ?? null;
-      const retryAt = new Date(clock() + 60_000);
-      await db.commentaryTemplate.upsert({
-        where: { id }, create: { id, text, retryAt }, update: text ? { text } : { retryAt },
-      });
-      lines.set(id, text);
-    }
+    for (const id of distinct.keys()) lines.set(id, written.get(id) ?? null);
   }
 
   const events: Line[] = [];
@@ -84,7 +77,7 @@ export async function runCommentary(
     return [{ ballId: ball.id, text, model, createdAt: completedAt }];
   });
 
-  // One fenced write and one insert for the batch, regardless of backlog.
+  // Keep the template writes under the same fence as the public lines.
   // Abort the transaction if even one lease expired or changed hands.
   await db.$transaction(async (tx) => {
     const updates = jobs.map(({ id, sourceId, attempts }) => {
@@ -100,6 +93,20 @@ export async function runCommentary(
     const result = await tx.$runCommandRaw({ update: "Job", updates });
     if (result.n !== jobs.length || result.writeErrors || result.writeConcernError) {
       throw new Error("Commentary lease lost");
+    }
+    if (distinct.size) {
+      const retryAt = { $date: new Date(+completedAt + 60_000).toISOString() };
+      const templates = [...distinct.keys()].map((id) => {
+        const text = lines.get(id);
+        return {
+          q: { _id: id }, upsert: true,
+          u: { $set: text ? { text, retryAt } : { retryAt } },
+        };
+      });
+      const saved = await tx.$runCommandRaw({ update: "CommentaryTemplate", updates: templates });
+      if (saved.n !== templates.length || saved.writeErrors || saved.writeConcernError) {
+        throw new Error("Commentary cache unavailable");
+      }
     }
     if (inserts.length) await tx.commentary.createMany({ data: inserts });
   });

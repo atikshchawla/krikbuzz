@@ -81,3 +81,26 @@ test("on activation a bounded batch serves live play and makes progress on old j
   expect(inputs).toBe(1);
   expect(await commentaryStats(db)).toMatchObject({ missing: 2, oldestSeconds: expect.any(Number) });
 }, 15_000);
+
+test("an expired worker cannot overwrite the replacement's line or cached choice", async () => {
+  const matchId = crypto.randomUUID();
+  await seedMatch(db, matchId);
+  await deliver(db, matchId, "sim", {});
+  let now = Date.now() + 100;
+  const events: string[] = [];
+  const publish = ({ text }: { text: string }) => events.push(text);
+  const started = Promise.withResolvers<void>();
+  const delayed = Promise.withResolvers<string>();
+  const old = runCommentary(db, publish, async () => {
+    started.resolve();
+    return delayed.promise;
+  }, () => now);
+  await started.promise;
+  now += 31_000;
+  await runCommentary(db, publish, async () => '[{"id":1,"text":"No run."}]', () => now);
+  delayed.resolve('[{"id":1,"text":"A dot ball."}]');
+  await expect(old).rejects.toThrow("lease lost");
+  await deliver(db, matchId, "sim", {});
+  await runCommentary(db, publish, async () => "[]", () => now);
+  expect(events).toEqual(["No run.", "No run."]);
+});

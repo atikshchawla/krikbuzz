@@ -14,7 +14,7 @@ type Transport = (url: string, options: RequestInit) => Promise<Response>;
 
 const daily = { commentary: 1200, chat: 2500, ask: 2500, summary: 1800 };
 
-async function reserve(db: PrismaClient, { system, prompt, purpose, maxTokens }: Request) {
+async function reserve(db: PrismaClient, { system, prompt, purpose, maxTokens }: Request, now: number) {
   const bytes = Buffer.byteLength(system) + Buffer.byteLength(prompt);
   if (bytes > 8192 || !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 512) {
     throw new Error("Invalid AI request");
@@ -22,7 +22,7 @@ async function reserve(db: PrismaClient, { system, prompt, purpose, maxTokens }:
   // Upper estimate for Granite. Count each UTF-8 byte as a token, allow
   // framing overhead, round rates up and never refund an uncertain request.
   const cost = Math.ceil((bytes + 512) * 0.0016 + maxTokens * 0.011);
-  const id = new Date().toISOString().slice(0, 10) + "/" + purpose;
+  const id = new Date(now).toISOString().slice(0, 10) + "/" + purpose;
   // Conditional upsert on _id. Exceeding the cap causes a duplicate key,
   // even when different processes race for the last reservation.
   const result = await db.$runCommandRaw({
@@ -63,7 +63,7 @@ export function createGenerator(
 
   return async (request: Request): Promise<string> => {
     if (retryAt > now()) throw new Error("AI unavailable");
-    await reserve(db, request);
+    await reserve(db, request, now());
     try {
       const text = await complete(request);
       failures = 0;

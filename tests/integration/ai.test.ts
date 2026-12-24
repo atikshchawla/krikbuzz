@@ -21,6 +21,7 @@ test("Workers AI uses bounded, separate messages and returns the provider's text
 });
 
 test("concurrent commentary reservations survive restarts and leave interactive capacity", async () => {
+  let now = Date.parse("2030-02-01T23:59:59Z");
   let calls = 0;
   const send = async () => {
     calls++;
@@ -28,11 +29,14 @@ test("concurrent commentary reservations survive restarts and leave interactive 
   };
   const request = { ...input, purpose: "commentary" as const, prompt: "x".repeat(8100), maxTokens: 512 };
   // 20 neurons reserved per call. The last 20 must go to just one worker.
-  for (let i = 0; i < 59; i++) await createGenerator(db, config, send)(request);
-  const results = await Promise.allSettled([1, 2].map(() => createGenerator(db, config, send)(request)));
+  const start = () => createGenerator(db, config, send, () => now);
+  for (let i = 0; i < 59; i++) await start()(request);
+  const results = await Promise.allSettled([1, 2].map(() => start()(request)));
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   expect(calls).toBe(60);
-  expect(await createGenerator(db, config, send)(input)).toBe("ok");
+  expect(await start()(input)).toBe("ok");
+  now += 1000;
+  expect(await start()(request)).toBe("ok");
 });
 
 test("rate limits open the circuit, reject locally and allow a later probe", async () => {
