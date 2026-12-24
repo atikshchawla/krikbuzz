@@ -3,6 +3,7 @@ import { ObjectId } from "bson";
 import { readMatch, seedMatch } from "@/lib/server/db/match";
 import { readPredictions, submitPrediction } from "@/lib/server/predictions";
 import { deliver } from "@/lib/server/simulator";
+import { settleOver, startSettlement } from "@/lib/server/settlement";
 import { testDatabase } from "./database";
 
 const db = testDatabase();
@@ -57,3 +58,65 @@ test("a first wide or no-ball racing two picks locks the over without losing the
     expect(await readPredictions(db, id)).toMatchObject({ target: { over: 2 } });
   }
 });
+
+test("two workers and a replay award each fan once on a full over including extras", async () => {
+  const { id, pick, target } = await fixture();
+  const users = [fan(), fan(), fan()];
+  const buckets = ["0-5", "6-10", "11+"] as const;
+  for (const [index, user] of users.entries()) {
+    expect(await submitPrediction(db, id, user, { ...pick, bucket: buckets[index] })).toBe("accepted");
+  }
+  for (const outcome of [{ wides: 1 }, { noBalls: 1, batRuns: 4 }, { byes: 1 }, { legByes: 4 }, {}, {}, {}, {}]) {
+    await deliver(db, id, "sim", outcome);
+  }
+  const { id: sourceId } = await db.ball.findUniqueOrThrow({
+    where: { matchId_seq: { matchId: id, seq: 8 } },
+  });
+  await db.$disconnect();
+  const results = await Promise.all([settleOver(db, sourceId), settleOver(db, sourceId)]);
+  expect(results.filter(Boolean)).toEqual([target.gameId]);
+  expect(await settleOver(db, sourceId)).toBeNull();
+  for (const [index, userId] of users.entries()) {
+    const points = [0, 3, 10][index];
+    expect(await db.prediction.findFirst({ where: { ...target, userId } })).toMatchObject({ points });
+    expect(await db.standing.findFirst({ where: { gameId: target.gameId, userId } })).toMatchObject({ points });
+  }
+});
+
+test("restart settles a partial all-out and a wide-only chase, skips void picks and starts a fresh game", async () => {
+  const { id, pick, target } = await fixture();
+  const userId = fan();
+  for (let i = 0; i < 10; i++) {
+    await deliver(db, id, "sim", { dismissal: "bowled" });
+    if (i === 0 || i === 6) {
+      expect(await submitPrediction(db, id, userId, { ...pick, over: i === 0 ? 2 : 3 })).toBe("accepted");
+    }
+  }
+  expect(await submitPrediction(db, id, userId, { ...pick, innings: 2, bucket: "0-5" })).toBe("accepted");
+  await deliver(db, id, "sim", { wides: 1 });
+  const next = (await readMatch(db, id)).snapshot.predictionTarget!;
+  expect(next).toMatchObject({ innings: 1, over: 1 });
+  expect(await submitPrediction(db, id, userId, pick)).toBe("locked");
+  expect(await submitPrediction(db, id, userId, { ...next, bucket: "11+" })).toBe("accepted");
+  await deliver(db, id, "sim", {});
+  await db.$disconnect();
+
+  const done = Promise.withResolvers<void>();
+  let notifications = 0;
+  const stop = startSettlement(db, (gameId) => {
+    if (gameId === target.gameId && ++notifications === 3) done.resolve();
+  });
+  try {
+    await done.promise;
+  } finally {
+    await stop();
+  }
+  expect(await db.standing.findMany({ where: { userId } })).toMatchObject([
+    { gameId: target.gameId, points: 13 },
+  ]);
+  expect(await db.prediction.findFirst({ where: { ...target, over: 3, userId } }))
+    .toMatchObject({ points: null });
+  expect(await readPredictions(db, id, userId)).toMatchObject({
+    target: { gameId: next.gameId, innings: 1, over: 2 }, bucket: null,
+  });
+}, 20_000);

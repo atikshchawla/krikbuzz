@@ -116,7 +116,7 @@ test("a chase closes the partial over and the next game continues the replay cur
   const jobs = await db.job.findMany({
     where: { sourceId: finalBall.id }, orderBy: { kind: "asc" },
   });
-  expect(jobs.map((job) => job.kind)).toEqual(["commentary", "summary"]);
+  expect(jobs.map((job) => job.kind)).toEqual(["commentary", "settlement", "summary"]);
   expect(await db.over.findFirst({ where: { gameId, innings: 2 } }))
     .toMatchObject({ state: "complete", runs: 2 });
 

@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { OverPredictionRequest } from "../contracts";
-import { writeTransaction } from "./db/delivery";
+import { update, writeTransaction } from "./db/transaction";
 
 async function matchTarget(tx: Prisma.TransactionClient, id: string) {
   const match = await tx.match.findUnique({ where: { id } });
@@ -42,17 +42,11 @@ export async function submitPrediction(
 
       // A real write conflicts with both first-attempt locking and early innings voiding.
       // The counter and the pick roll back together on duplicate or conflict.
-      const result = await tx.$runCommandRaw({
-        update: "Over",
-        updates: [{
-          q: { ...target, state: "open", attempts: 0 },
-          u: { $inc: { submissions: 1 } },
-        }],
-      });
-      if (result.ok !== 1 || result.writeErrors || result.writeConcernError) {
-        throw new Error("Prediction write failed");
-      }
-      if (result.n !== 1) return "locked";
+      const matched = await update(tx, "Over", [{
+        q: { ...target, state: "open", attempts: 0 },
+        u: { $inc: { submissions: 1 } },
+      }]);
+      if (!matched) return "locked";
 
       await tx.prediction.createMany({ data: [{ ...target, userId, bucket: pick.bucket }] });
       return "accepted";
