@@ -1,0 +1,97 @@
+import type { Innings } from "@/lib/contracts";
+import type { Feed } from "@/lib/live-feed";
+import { scoreMetrics } from "@/lib/t20";
+
+const batting = { R: "Runs", B: "Balls faced", "4s": "Fours", "6s": "Sixes", SR: "Strike rate" };
+const bowling = { O: "Overs", M: "Maidens", R: "Runs conceded", W: "Wickets", Econ: "Economy" };
+
+function Columns({ label, stats }: { label: string; stats: Record<string, string> }) {
+  return (
+    <thead className="bg-[#edf5f2] text-xs text-[#395c55] sm:text-sm">
+      <tr>
+        <th scope="col" className="w-[42%] py-2 pl-3 text-left sm:pl-6">{label}</th>
+        {Object.entries(stats).map(([short, name]) => (
+          <th scope="col" key={short} aria-label={name} title={name}>{short}</th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
+const table = "w-full text-center text-sm tabular-nums sm:text-base [&_tr>:last-child]:pr-3 sm:[&_tr>:last-child]:pr-6";
+const row = "py-2.5 pl-3 text-left font-semibold sm:pl-6";
+const note = "block text-xs font-normal text-[#49665f] sm:text-sm";
+
+function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
+  const card = feed.scorecard[innings];
+  const current = innings === feed.innings;
+  const team = current ? feed.battingTeam : feed.bowlingTeam;
+  const opponent = current ? feed.bowlingTeam : feed.battingTeam;
+  if (!card) return <p className="px-4 py-10 text-center text-[#49665f]">Waiting for the first ball.</p>;
+  const { batters, bowlers, score, extras } = card;
+  const { runs, wickets, legalBalls, target } = score;
+  const complete = wickets === 10 || legalBalls === 120 || (target !== null && runs >= target);
+  const unused = feed.lineups[innings].filter((name) => !batters.some((b) => b.name === name));
+  const { wides, noBalls, byes, legByes } = extras;
+  return (
+    <section aria-label={team + " innings"} className="bg-white pb-2 sm:rounded-2xl">
+      <h3 className="flex flex-wrap items-baseline justify-between gap-1 px-3 py-4 text-lg font-bold tracking-tight sm:px-6 sm:text-xl">
+        <span>{team} <span className="text-sm font-medium text-[#49665f]">· {innings === 1 ? "1st" : "2nd"} innings</span></span>
+        <span className="tabular-nums">{runs}/{wickets} <span className="text-sm font-medium text-[#49665f]">({scoreMetrics(score).overs} ov)</span></span>
+      </h3>
+      <table className={table}>
+        <caption className="sr-only">{team} batting</caption>
+        <Columns label="Batter" stats={batting} />
+        <tbody className="divide-y divide-[#e5edea]">
+          {batters.map((b) => (
+            <tr key={b.name}>
+              <th scope="row" className={row}>
+                {b.name}
+                <span className={b.dismissal ? note : "block text-xs font-semibold text-[#00705b] sm:text-sm"}>
+                  {b.dismissal ?? "Not out"}
+                </span>
+              </th>
+              <td className="font-bold">{b.runs}</td>
+              <td>{b.balls}</td><td>{b.fours}</td><td>{b.sixes}</td>
+              <td>{b.balls ? (100 * b.runs / b.balls).toFixed(2) : "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="space-y-2 border-t border-[#e5edea] px-3 py-3 text-sm text-[#49665f] sm:px-6">
+        <p><b className="text-[#103632]">Extras {wides + noBalls + byes + legByes}</b> · {wides} wd, {noBalls} nb, {byes} b, {legByes} lb</p>
+        {unused.length > 0 && <p><b className="text-[#103632]">{complete ? "Did not bat" : "Yet to bat"}</b> · {unused.join(", ")}</p>}
+      </div>
+      <table className={table}>
+        <caption className="sr-only">{opponent} bowling</caption>
+        <Columns label="Bowler" stats={bowling} />
+        <tbody className="divide-y divide-[#e5edea]">
+          {bowlers.map((b) => {
+            const { overs, runRate } = scoreMetrics(b);
+            return (
+              <tr key={b.name}>
+                <th scope="row" className={row}>
+                  {b.name}
+                  <span className={note}>{b.wides} wd · {b.noBalls} nb</span>
+                </th>
+                <td>{overs}</td><td>{b.maidens}</td><td>{b.runs}</td>
+                <td className="font-bold">{b.wickets}</td>
+                <td>{b.legalBalls ? runRate.toFixed(2) : "–"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export function Scorecard({ feed }: { feed: Feed }) {
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      <h2 className="sr-only">Scorecard</h2>
+      {feed.innings === 2 && <InningsTables feed={feed} innings={2} />}
+      <InningsTables feed={feed} innings={1} />
+    </div>
+  );
+}

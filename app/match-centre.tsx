@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useState, type ComponentType } from "react";
 import type { BallEvent } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
 import { scoreMetrics } from "@/lib/t20";
+import { Scorecard } from "./scorecard";
 import { useLiveFeed } from "./use-live-feed";
 
 function outcome({ batRuns, extras, wicket }: BallEvent) {
@@ -42,8 +44,8 @@ function Scoreboard({ feed, status }: { feed: Feed; status: string }) {
     : `${target - runs} needed from ${120 - legalBalls} ${legalBalls === 119 ? "ball" : "balls"}`;
 
   return (
-    <section aria-label="Match score" className="sticky top-0 z-10 overflow-hidden bg-[#074540] text-white shadow-md shadow-emerald-950/10 sm:top-3 sm:rounded-2xl lg:static [@media(max-height:450px)]:static">
-      <div className="bg-[url('/ground.svg')] bg-size-[auto_100%] bg-right-bottom bg-no-repeat px-5 py-4 sm:px-7 sm:py-6 max-[360px]:bg-position-[right_-36px_bottom]">
+    <section aria-label="Match score" className="sticky top-0 z-10 shrink-0 overflow-hidden bg-[#074540] text-white shadow-md shadow-emerald-950/10 sm:top-3 sm:rounded-2xl lg:static [@media(max-height:450px)]:static">
+      <div className="bg-[url('/ground.svg')] bg-size-[auto_100%] bg-right-bottom bg-no-repeat px-4 py-3 sm:px-6 sm:py-4">
         <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-emerald-50">
           <span role="status" className="inline-flex items-center gap-2 rounded-full bg-black/25 px-3 py-1 font-bold text-white">
             <span className={`size-2 rounded-full ${status === "Live" ? "bg-[#70f0b4]" : "bg-amber-300"}`} />
@@ -51,14 +53,14 @@ function Scoreboard({ feed, status }: { feed: Feed; status: string }) {
           </span>
           T20 · {innings === 1 ? "1st" : "2nd"} innings
         </div>
-        <h2 className="mt-3 text-xl font-bold tracking-tight sm:mt-6 sm:text-2xl">{battingTeam}</h2>
+        <h2 className="mt-2 text-lg font-bold tracking-tight sm:text-xl">{battingTeam}</h2>
         <div className="my-1 flex items-baseline gap-3 tabular-nums">
-          <strong className="text-5xl font-extrabold tracking-tighter sm:text-7xl">{runs + "/" + wickets}</strong>
+          <strong className="text-4xl font-extrabold tracking-tighter sm:text-5xl">{runs + "/" + wickets}</strong>
           <span className="text-base font-semibold sm:text-lg">{overs} ov</span>
         </div>
-        <p className="mt-2 text-sm font-medium text-emerald-50 sm:mt-4 sm:text-base">vs {bowlingTeam}</p>
+        <p className="text-sm font-medium text-emerald-50">vs {bowlingTeam}</p>
       </div>
-      <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-white/15 bg-[#063d39] px-5 py-3 text-sm text-emerald-100 sm:px-7 sm:py-4">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-white/15 bg-[#063d39] px-4 py-2.5 text-sm text-emerald-100 sm:px-6">
         <span>Run rate <b className="ml-1 text-white">{runRate.toFixed(2)}</b></span>
         {target !== null && <span>Target <b className="ml-1 text-white">{target}</b></span>}
         <b className="text-white">{chase ?? (finished ? "Innings break" : legalBalls === 119 ? "1 ball left" : `${120 - legalBalls} balls left`)}</b>
@@ -72,12 +74,12 @@ function Over({ balls }: { balls: BallEvent[] }) {
   const runs = attempts.reduce((total, ball) => total + outcome(ball).runs, 0);
   const legal = attempts.filter((ball) => !ball.extras.wides && !ball.extras.noBalls).length;
   return (
-    <section className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-4 sm:rounded-2xl sm:px-6 lg:block">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between">
+    <section className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-4 sm:rounded-2xl sm:px-6">
+      <div className="flex flex-col">
         <h2 className="text-sm font-bold lg:text-lg">Over {balls[0]?.over ?? 1}</h2>
         <p className="text-sm font-medium text-[#49665f]">{runs} {runs === 1 ? "run" : "runs"}</p>
       </div>
-      <div className="flex flex-wrap gap-0.5 min-[350px]:gap-1.5 lg:mt-4 lg:gap-3">
+      <div className="flex flex-wrap gap-0.5 min-[350px]:gap-1.5">
         {attempts.map((ball) => <Marker key={ball.seq} ball={ball} />)}
         {Array.from({ length: 6 - legal }, (_, i) => (
           <span key={i} aria-hidden="true" className="size-8 rounded-full border border-dashed border-[#aec4be] sm:size-9" />
@@ -129,19 +131,57 @@ function BallList({ balls }: { balls: BallEvent[] }) {
   );
 }
 
+export type PanelProps = { feed: Feed; status: string };
+
+// Register a panel only when its component ships. The feed stays alongside
+// the selected panel on desktop and is the default destination on mobile.
+const panels: { id: string; label: string; Component: ComponentType<PanelProps> }[] = [
+  { id: "scorecard", label: "Scorecard", Component: Scorecard },
+];
+
+function Navigation({ active, desktop = false }: { active: string; desktop?: boolean }) {
+  const links = desktop ? panels : [{ id: "feed", label: "Feed" }, ...panels];
+  return (
+    <nav aria-label="Match centre" className={`overflow-x-auto border-b border-[#d8e5e0] bg-white px-2 sm:rounded-2xl ${desktop ? "hidden lg:flex" : "flex lg:hidden"}`}>
+      {links.map(({ id, label }) => (
+        <a key={id} href={`?panel=${id}`}
+          aria-current={id === active ? "page" : undefined}
+          className={`flex min-h-12 shrink-0 items-center border-b-[3px] px-4 pt-1 text-sm font-bold hover:bg-emerald-50 focus-visible:outline-2 focus-visible:-outline-offset-4 ${active === id ? "border-[#007760] text-[#07594c]" : "border-transparent text-[#49665f]"}`}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            if (active !== id) window.history.pushState(null, "", event.currentTarget.href);
+          }}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function MatchCentre({ initial }: { initial: Feed }) {
   const { feed, status } = useLiveFeed(initial);
+  const requested = useSearchParams().get("panel");
+  const selected = panels.find(({ id }) => id === requested);
+  const { id, Component } = selected ?? panels[0];
   const latest = feed.balls[0];
   return (
-    <div className="mx-auto max-w-6xl items-start gap-6 pb-8 sm:grid sm:px-8 sm:pt-7 lg:grid-cols-[0.85fr_1.15fr]">
-      <div className="contents lg:sticky lg:top-6 lg:grid lg:gap-4">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-3 pb-8 sm:gap-4 sm:px-8 sm:pt-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-6">
+      <div className="contents lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col lg:gap-4 lg:[@media(max-height:540px)]:static lg:[@media(max-height:540px)]:max-h-none">
         <Scoreboard feed={feed} status={status} />
-        <Over balls={feed.balls} />
+        <Navigation active={selected?.id ?? "feed"} />
+        <div className={`min-h-0 space-y-3 sm:space-y-4 lg:block lg:overflow-y-auto lg:rounded-2xl ${selected ? "hidden" : ""}`}>
+          <Over balls={feed.balls} />
+          <BallList balls={feed.balls} />
+        </div>
+      </div>
+      <div className={`min-w-0 gap-4 lg:grid ${selected ? "" : "hidden"}`}>
+        {panels.length > 1 && <Navigation active={id} desktop />}
+        <Component feed={feed} status={status} />
       </div>
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {latest && outcome(latest).special && `${latest.striker}, ${outcome(latest).text}. ${feed.score.runs} for ${feed.score.wickets}.`}
       </p>
-      <BallList balls={feed.balls} />
     </div>
   );
 }

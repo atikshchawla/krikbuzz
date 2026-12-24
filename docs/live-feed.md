@@ -8,6 +8,60 @@ wickets) or follow the sign-in link. The over strip includes extras.
 The feed labels each attempt within its over, while the score counts only
 legal balls.
 
+## Scorecard and navigation
+
+Open `/?panel=scorecard` to read both innings, newest first. On phones,
+`/` and `/?panel=feed` show the recent deliveries. The links work with
+Tab, Enter and browser history. Unknown panels fall back to the feed.
+At 1024 CSS pixels and wider the feed stays beside the selected panel,
+which defaults to the scorecard. Short landscape screens release the
+sticky score so it cannot cover the available reading area.
+
+The server finds the opening attempt of the current game and reads through
+the committed snapshot cursor. It sends the two playing XIs, per-innings
+figures and up to 36 recent attempts to the browser. Only the existing
+ordered stream updates those figures. The chase keeps the first innings
+and the next game clears both cards. The simulator reuses the same XIs.
+
+Wides count against the bowler and skip balls faced. No-balls count as
+balls faced. Neither advances legal overs. Byes and leg byes contribute
+only to team runs. A completed over with no runs charged to the bowler
+is a maiden. A run out adds no bowler wicket. The dash means a strike
+rate or economy has no denominator yet.
+
+### Register a panel
+
+Import a client component in `app/match-centre.tsx` and add its entry
+to `panels` when the feature is ready. The component accepts `PanelProps`
+with `feed` and connection `status`. Use the existing match sequence and
+game ID for refresh and reset decisions. Use `/login?panel=<id>` for a
+protected action. The login form restores predictions, chat and Ask.
+
+```tsx
+{ id: "predictions", label: "Predictions", Component: PredictionsPanel },
+{ id: "leaderboard", label: "Leaderboard", Component: LeaderboardPanel },
+{ id: "chat", label: "Chat", Component: ChatPanel },
+{ id: "ask", label: "Ask", Component: AskPanel },
+```
+
+### Local checks
+
+Run `bun run test:unit` for scoring and rendered tables, then
+`bun run test:integration` for the 241-delivery game and rollover.
+Run `bun run build` before `bun run test:contract` to check the production
+scorecard URL. The integration and contract suites own disposable replicas.
+
+In a local gateway session, use Tab and Enter to switch panels and Back
+to return. Confirm the score stays visible on scroll and the tables have
+team-specific names in the accessibility tree. During a chase, compare
+the target with the first innings total plus one. Disconnect and reconnect
+to verify that the score stays visible and missed balls appear once.
+
+The [mobile capture](images/scorecard-mobile.png) and
+[desktop capture](images/scorecard-desktop.png) show the same local
+chase at 47/1 after 5.1 overs. The target is 132, leaving 85 runs
+from 89 balls.
+
 ## Replay and fanout
 
 1. Open a native same-origin socket at `/ws?matchId=demo&since=42` to
