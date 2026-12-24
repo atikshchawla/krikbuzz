@@ -9,6 +9,7 @@ type Config = {
   DATABASE_URL?: string;
   REDIS_URL?: string;
   SESSION_SECRET?: string;
+  GOOGLE_REDIRECT_URI?: string;
 } & Partial<Record<(typeof pairs)[number][number], string>>;
 
 export function readConfig(env: Record<string, string | undefined>): Config {
@@ -50,6 +51,19 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     if (!b) throw new Error(`Missing ${second}`);
     config[first] = a;
     config[second] = b;
+  }
+  const redirect = env.GOOGLE_REDIRECT_URI?.trim();
+  if (config.GOOGLE_CLIENT_ID || redirect) {
+    if (!config.GOOGLE_CLIENT_ID) throw new Error("Missing GOOGLE_CLIENT_ID");
+    if (!redirect) throw new Error("Missing GOOGLE_REDIRECT_URI");
+    const url = URL.parse(redirect);
+    if (
+      !url || redirect !== url.origin + "/api/auth/google/callback" ||
+      !(url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost"))
+    ) {
+      throw new Error("Invalid GOOGLE_REDIRECT_URI");
+    }
+    config.GOOGLE_REDIRECT_URI = redirect;
   }
   return config;
 }

@@ -19,7 +19,7 @@ export function newSession() {
 
 const cookieName = "__Host-krikbuzz";
 
-function cookie(token: string, expires: Date) {
+export function sessionCookie(token: string, expires: Date) {
   return `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=${expires.toUTCString()}`;
 }
 
@@ -27,7 +27,7 @@ export function signedIn(session: ReturnType<typeof newSession>, user: AuthRespo
   return Response.json({ token: session.token, user } satisfies AuthResponse, {
     headers: {
       "Cache-Control": "no-store",
-      "Set-Cookie": cookie(session.token, session.data.expiresAt),
+      "Set-Cookie": sessionCookie(session.token, session.data.expiresAt),
     },
   });
 }
@@ -102,7 +102,7 @@ export async function logout(request: Request) {
     });
     return new Response(null, {
       status: 204,
-      headers: { "Cache-Control": "no-store", "Set-Cookie": cookie("", new Date(0)) },
+      headers: { "Cache-Control": "no-store", "Set-Cookie": sessionCookie("", new Date(0)) },
     });
   } catch {
     return authError(503, "Sign-out is temporarily unavailable.");

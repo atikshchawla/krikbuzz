@@ -68,7 +68,7 @@ when enabled by the corresponding feature.
 | `DATABASE_URL` | MongoDB or MongoDB SRV URL with a database name |
 | `REDIS_URL` | TLS URL using `rediss://` |
 | `SESSION_SECRET` | At least 32 random characters |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Both OAuth settings together |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | All three [Google sign-in settings](docs/google-login.md) together |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Both Workers AI settings together |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Both Web Push keys together |
 
