@@ -235,3 +235,9 @@ model PushDelivery {
 
   @@unique([subscriptionId, matchId, seq])
 }
+
+model AiUsage {
+  id       String @id @map("_id")
+  reserved Int
+  requests Int
+}
