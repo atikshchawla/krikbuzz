@@ -2,7 +2,7 @@ import type { AskResponse, Innings } from "@/lib/contracts";
 import { scoreMetrics } from "@/lib/t20";
 import type { Feed } from "@/lib/live-feed";
 
-type Generate = (request: {
+export type Generate = (request: {
   purpose: "ask"; system: string; prompt: string; maxTokens: number;
 }) => Promise<string>;
 
