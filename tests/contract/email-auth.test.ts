@@ -10,9 +10,10 @@ test("the standalone login page offers email sign-in without a database", async 
   expect(html.includes('autocomplete="current-password"') || html.includes('autoComplete="current-password"')).toBe(true);
   expect(html.includes("Create account")).toBe(true);
   expect(html.includes("Continue with Google")).toBe(false);
-  for (const route of ["start", "callback"]) {
-    const result = await fetch(url("/api/auth/google/" + route), { redirect: "manual" });
+  for (const path of ["/api/auth/google/start", "/api/auth/callback/google", "/api/auth/google/callback"]) {
+    const result = await fetch(url(path), { redirect: "manual" });
     expect(result.status).toBe(404);
+    expect(await result.json()).toEqual({ error: "Google sign-in is unavailable." });
     expect(result.headers.get("cache-control")).toContain("no-store");
   }
 });
