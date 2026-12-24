@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { loginPanel } from "@/lib/login-panel";
 
 const field = "mt-1.5 block min-h-12 w-full rounded-lg border border-slate-400 px-3 text-base font-normal outline-offset-2 focus:outline-2 focus:outline-teal-700";
 
 function matchUrl() {
-  const panel = new URLSearchParams(window.location.search).get("panel");
-  return panel && ["predictions", "chat", "ask"].includes(panel) ? "/?panel=" + panel : "/";
+  const panel = loginPanel(new URLSearchParams(window.location.search).get("panel"));
+  return panel ? "/?panel=" + panel : "/";
 }
 
-export function LoginForm() {
+export function LoginForm({ children }: { children: ReactNode }) {
   const [signup, setSignup] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +46,7 @@ export function LoginForm() {
     <div className="p-6 sm:p-9">
       <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
       <p className="mt-2 text-slate-600">Predict the next over, join the chat and ask about the match.</p>
+      {children}
       <form method="post" action={action} onSubmit={submit} className="mt-6 space-y-4 text-sm font-semibold">
         {signup && (
           <label className="block">

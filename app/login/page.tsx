@@ -1,9 +1,37 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { loginPanel } from "@/lib/login-panel";
+import { googleConfig } from "@/lib/server/google";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Sign in | Krikbuzz Live" };
 
-export default function LoginPage() {
+async function GoogleLogin({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
+  const query = await searchParams;
+  if (!googleConfig()) return null;
+  const panel = loginPanel(query.panel);
+  const href = "/api/auth/google/start" + (panel ? "?panel=" + panel : "");
+  let message = "";
+  if (query.google === "cancelled") message = "Google sign-in was cancelled. You can try again.";
+  if (query.google === "failed") message = "Google sign-in failed. Try again or sign in with email.";
+  if (query.google === "conflict") message = "That email already has an account. Use your original sign-in method.";
+  return (
+    <div className="mt-6">
+      {message && <p role="status" className="mb-3 text-sm text-slate-700">{message}</p>}
+      <a
+        href={href}
+        className="flex min-h-12 items-center justify-center rounded-lg border border-slate-400 font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+      >
+        Continue with Google
+      </a>
+      <div className="mt-5 flex items-center gap-3 text-sm text-slate-600">
+        <span className="h-px flex-1 bg-slate-200" />or use email<span className="h-px flex-1 bg-slate-200" />
+      </div>
+    </div>
+  );
+}
+
+export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="grid min-h-svh place-items-center bg-[#eaf3ef] px-4 py-6 text-[#0d3330]">
       <div className="w-full max-w-md">
@@ -23,7 +51,11 @@ export default function LoginPage() {
               </g>
             </svg>
           </header>
-          <LoginForm />
+          <LoginForm>
+            <Suspense fallback={null}>
+              <GoogleLogin searchParams={searchParams} />
+            </Suspense>
+          </LoginForm>
         </div>
         <Link href="/" className="mx-auto mt-3 block w-fit p-3 font-semibold text-[#12655a] hover:underline">
           Watch as a guest
