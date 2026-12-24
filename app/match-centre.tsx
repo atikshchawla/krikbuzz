@@ -5,6 +5,7 @@ import type { BallEvent } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
 import { scoreMetrics } from "@/lib/t20";
 import { useLiveFeed } from "./use-live-feed";
+import { DeliveryText, useCommentary } from "./commentary";
 
 function outcome({ batRuns, extras, wicket }: BallEvent) {
   const { wides, noBalls, byes, legByes } = extras;
@@ -87,13 +88,17 @@ function Over({ balls }: { balls: BallEvent[] }) {
   );
 }
 
-function BallList({ balls }: { balls: BallEvent[] }) {
+function BallList({ balls, matchId }: { balls: BallEvent[]; matchId: string }) {
+  const { lines, status } = useCommentary(matchId, balls[0]?.seq ?? 0);
   const [highlights, setHighlights] = useState(false);
   const visible = highlights ? balls.filter((ball) => outcome(ball).special) : balls;
   return (
     <section className="mt-3 min-w-0 bg-white pb-3 sm:mt-0 sm:rounded-2xl">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2ebe7] px-4 py-3 sm:px-6 sm:py-4">
-        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Ball by ball</h2>
+        <div>
+          <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Ball by ball</h2>
+          {status && <p className="text-xs text-[#49665f]">{status}</p>}
+        </div>
         <div className="flex rounded-full bg-[#eef4f2] p-1 text-sm font-semibold">
           {["All", "Highlights"].map((label, index) => (
             <button key={label} type="button" aria-pressed={highlights === Boolean(index)}
@@ -119,7 +124,7 @@ function BallList({ balls }: { balls: BallEvent[] }) {
             <div aria-hidden="true"><Marker ball={ball} /></div>
             <div className="grow">
               <p className="text-sm font-semibold sm:text-base">{ball.bowler + " to " + ball.striker}</p>
-              <p className="mt-0.5 text-sm text-[#49665f]">{outcome(ball).text}</p>
+              <DeliveryText outcome={outcome(ball).text} line={lines[ball.seq]} />
             </div>
             <span className="text-sm font-semibold text-[#49665f] tabular-nums">{ball.score.runs}/{ball.score.wickets}</span>
           </li>
@@ -141,7 +146,7 @@ export function MatchCentre({ initial }: { initial: Feed }) {
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {latest && outcome(latest).special && `${latest.striker}, ${outcome(latest).text}. ${feed.score.runs} for ${feed.score.wickets}.`}
       </p>
-      <BallList balls={feed.balls} />
+      <BallList key={feed.matchId} matchId={feed.matchId} balls={feed.balls} />
     </div>
   );
 }

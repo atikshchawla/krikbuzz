@@ -25,3 +25,13 @@ export function advanceFeed(feed: Feed, event: LiveEvent): Feed | null {
     seq: event.seq, score: event.score, balls: [event, ...previous].slice(0, feedSize),
   };
 }
+
+export type CommentaryLine = Extract<LiveEvent, { type: "commentary" }>;
+
+export function mergeCommentary(current: Record<number, string>, lines: CommentaryLine[]) {
+  const merged = { ...current };
+  for (const { ballSeq, text } of lines) merged[ballSeq] = text;
+  const keys = Object.keys(merged).map(Number).sort((a, b) => b - a);
+  for (const key of keys.slice(feedSize)) delete merged[key];
+  return merged;
+}
