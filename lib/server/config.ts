@@ -58,7 +58,9 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     if (!redirect) throw new Error("Missing GOOGLE_REDIRECT_URI");
     const url = URL.parse(redirect);
     if (
-      !url || redirect !== url.origin + "/api/auth/google/callback" ||
+      !url ||
+      (redirect !== url.origin + "/api/auth/callback/google" &&
+        redirect !== url.origin + "/api/auth/google/callback") ||
       !(url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost"))
     ) {
       throw new Error("Invalid GOOGLE_REDIRECT_URI");
