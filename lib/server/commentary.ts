@@ -116,3 +116,31 @@ export async function commentaryStats(db: PrismaClient) {
   const age = first ? Date.now() - new ObjectId(first.oldest.$oid).getTimestamp().getTime() : 0;
   return { missing: first?.missing ?? 0, oldestSeconds: Math.max(0, Math.floor(age / 1000)) };
 }
+
+export function startCommentary(db: PrismaClient, publish: Publish) {
+  let pending: Promise<void> | undefined;
+  let reportAt = 0;
+  let completed = 0;
+  let inputs = 0;
+  async function tick() {
+    const batch = await runCommentary(db, publish);
+    if (batch) {
+      completed += batch.completed;
+      inputs += batch.distinctRequests;
+    }
+    if (Date.now() >= reportAt) {
+      reportAt = Date.now() + 300_000;
+      console.log(JSON.stringify({ commentary: { ...await commentaryStats(db), completed, inputs } }));
+      completed = inputs = 0;
+    }
+  }
+  const timer = setInterval(() => {
+    if (pending) return;
+    pending = tick().catch(() => console.error("Commentary batch deferred"))
+      .finally(() => { pending = undefined; });
+  }, 3000).unref();
+  return async () => {
+    clearInterval(timer);
+    await pending;
+  };
+}

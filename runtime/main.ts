@@ -2,14 +2,21 @@ import { readConfig } from "../lib/server/config";
 import { getDb } from "../lib/server/db/client";
 import { startSimulator } from "../lib/server/simulator";
 import { startRuntime } from "./start";
+import { startCommentary } from "../lib/server/commentary";
+import { publishAuxiliary } from "../lib/server/auxiliary";
 
-const { PORT, DATABASE_URL } = readConfig(process.env);
+const { PORT, DATABASE_URL, CLOUDFLARE_ACCOUNT_ID } = readConfig(process.env);
 // Let the Next child submit one authorized delivery under this gateway's lease.
 const owner = crypto.randomUUID();
 process.env.KRIKBUZZ_SIMULATOR_OWNER = owner;
 const runtime = await startRuntime({
   port: PORT,
-  startSimulator: DATABASE_URL ? (onBall) => startSimulator({ db: getDb(), owner, onBall }) : undefined,
+  startSimulator: DATABASE_URL ? async (onBall) => {
+    const db = getDb();
+    const stop = await startSimulator({ db, owner, onBall });
+    const stopCommentary = CLOUDFLARE_ACCOUNT_ID ? startCommentary(db, publishAuxiliary) : undefined;
+    return async () => { await Promise.all([stop(), stopCommentary?.()]); };
+  } : undefined,
 });
 console.log(JSON.stringify({ port: runtime.port, gatewayRss: process.memoryUsage.rss() }));
 
