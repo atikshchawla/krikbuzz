@@ -36,7 +36,8 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   }
   if (config.REDIS_URL) {
     const redis = URL.parse(config.REDIS_URL);
-    if (!redis?.hostname || redis.protocol !== "rediss:") {
+    const loopback = /^redis:\/\/127\.0\.0\.1:\d+$/.test(config.REDIS_URL);
+    if (!redis?.hostname || (redis.protocol !== "rediss:" && !loopback)) {
       throw new Error("Invalid REDIS_URL");
     }
   }
