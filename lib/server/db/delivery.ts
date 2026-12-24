@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { ObjectId } from "bson";
 import type { BallEvent, PredictionTarget } from "@/lib/contracts";
 
-async function write<T>(
+export async function writeTransaction<T>(
   db: PrismaClient,
   action: (tx: Prisma.TransactionClient) => Promise<T>,
 ) {
@@ -21,7 +21,7 @@ async function write<T>(
 }
 
 export function acquireLease(db: PrismaClient, matchId: string, owner: string) {
-  return write(db, async (tx) => {
+  return writeTransaction(db, async (tx) => {
     const now = new Date();
     const acquired = await tx.match.updateMany({
       where: { id: matchId, OR: [{ leaseOwner: owner }, { leaseUntil: { lte: now } }] },
@@ -98,7 +98,7 @@ async function saveGame(tx: Prisma.TransactionClient, lease: Lease, delivery: De
 }
 
 export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Delivery) {
-  return write(db, async (tx): Promise<BallEvent | null> => {
+  return writeTransaction(db, async (tx): Promise<BallEvent | null> => {
     const { owner, version, matchId, seq } = lease;
     const claimed = await update(tx, "Match", [{
       q: {
