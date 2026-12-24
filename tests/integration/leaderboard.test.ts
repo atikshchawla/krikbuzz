@@ -1,0 +1,29 @@
+import { expect, test } from "bun:test";
+import { seedMatch } from "@/lib/server/db/match";
+import { readLeaderboard } from "@/lib/server/leaderboard";
+import { testDatabase } from "./database";
+
+const db = testDatabase();
+
+test("equal scores share rank in user ID order, including fans who scored zero", async () => {
+  const matchId = crypto.randomUUID();
+  await seedMatch(db, matchId);
+  const { currentGameId: gameId } = await db.match.findUniqueOrThrow({ where: { id: matchId } });
+  const ids = await Promise.all(["Ari", "Dev", "Sam"].map(async (name) => {
+    const { id } = await db.user.create({ data: { email: crypto.randomUUID() + "@example.test", name } });
+    return id;
+  }));
+  const [a, b, c] = ids;
+  await db.standing.createMany({ data: [
+    { gameId, userId: a, points: 0 },
+    { gameId, userId: c, points: 13 },
+    { gameId, userId: b, points: 13 },
+    { gameId: crypto.randomUUID(), userId: a, points: 20 },
+  ] });
+  const dev = { userId: b, name: "Dev", points: 13, rank: 1 };
+  const sam = { userId: c, name: "Sam", points: 13, rank: 1 };
+  expect(await readLeaderboard(db, matchId)).toEqual({
+    gameId,
+    standings: [...(b < c ? [dev, sam] : [sam, dev]), { userId: a, name: "Ari", points: 0, rank: 3 }],
+  });
+});
