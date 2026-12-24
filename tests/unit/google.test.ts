@@ -52,10 +52,10 @@ test("invalid state prevents code exchange and provider failures stay private", 
   const state = new URL(response.headers.get("location")!).searchParams.get("state")!;
   const realFetch = globalThis.fetch;
   let attempts = 0;
-  globalThis.fetch = (async () => {
+  globalThis.fetch = Object.assign(async () => {
     attempts++;
     return Response.json({ error: "invalid_grant", error_description: "private" }, { status: 400 });
-  }) as typeof fetch;
+  }, { preconnect: realFetch.preconnect });
   try {
     const exchange = (value: string) => callback(new Request(
       settings.GOOGLE_REDIRECT_URI + "?code=sample&state=" + value, { headers: { cookie } },
