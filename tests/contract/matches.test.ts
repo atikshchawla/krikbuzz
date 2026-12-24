@@ -64,6 +64,30 @@ test("public matches and the guest home reflect the latest committed score witho
   expect(scorecard).toContain("Yet to bat");
 });
 
+test("guests see final standings until the first ball of the next game", async () => {
+  const id = "rankings";
+  await seedMatch(db, id);
+  const board = () => fetch(url("/api/matches/rankings/leaderboard"));
+  const initial = await board();
+  expect(initial.status).toBe(200);
+  expect(initial.headers.get("cache-control")).toContain("no-store");
+  const { currentGameId: gameId } = await db.match.findUniqueOrThrow({ where: { id } });
+  expect(await initial.json()).toEqual({ gameId, standings: [] });
+
+  const fan = await db.user.create({ data: { name: "Ari", email: "ari@example.test" } });
+  const row = { userId: fan.id, points: 10 };
+  await db.standing.create({ data: { gameId, ...row } });
+  for (let i = 0; i < 10; i++) await deliver(db, id, "writer", { dismissal: "bowled" });
+  await deliver(db, id, "writer", { batRuns: 1 });
+  expect(await (await board()).json()).toEqual({
+    gameId, standings: [{ ...row, name: "Ari", rank: 1 }],
+  });
+  const next = await deliver(db, id, "writer", {});
+  expect(next!.gameId).not.toBe(gameId);
+  expect(await (await board()).json()).toEqual({ gameId: next!.gameId, standings: [] });
+  expect((await fetch(url("/api/matches/missing/leaderboard"))).status).toBe(404);
+}, 15_000);
+
 test("history returns every attempt after a single safe cursor in sequence order", async () => {
   await seedMatch(db, "replay");
   const a = await deliver(db, "replay", "contract", { wides: 1 });
