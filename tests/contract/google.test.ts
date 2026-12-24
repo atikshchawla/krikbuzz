@@ -22,4 +22,12 @@ test("runtime configuration enables Google sign-in and safe panel retries", asyn
   const target = new URL(result.headers.get("location")!);
   expect(target.searchParams.get("redirect_uri")).toBe("https://match.test/api/auth/google/callback");
   expect(result.headers.get("cache-control")).toContain("no-store");
+  const cookie = result.headers.get("set-cookie")!.split(";")[0];
+  const callback = url("/api/auth/google/callback");
+  callback.searchParams.set("error", "access_denied");
+  callback.searchParams.set("state", target.searchParams.get("state")!);
+  const cancelled = await fetch(callback, { redirect: "manual", headers: { cookie } });
+  expect(cancelled.status).toBe(303);
+  expect(cancelled.headers.get("location")).toBe("/login?google=cancelled");
+  expect(cancelled.headers.get("set-cookie")).toContain("Max-Age=0");
 });

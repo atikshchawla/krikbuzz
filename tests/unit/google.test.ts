@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { GET as start } from "@/app/api/auth/google/start/route";
 import { GET as callback } from "@/app/api/auth/google/callback/route";
 
@@ -38,6 +38,38 @@ test("only a matching browser flow can cancel and resume its panel", async () =>
   expect(await cancel(cookie + "bad", state)).toBe("/login?google=failed");
   expect(await cancel(cookie, "wrong")).toBe("/login?google=failed");
   expect(await cancel(cookie, state + "&state=other")).toBe("/login?google=failed");
+  try {
+    setSystemTime(new Date(Date.now() + 601_000));
+    expect(await cancel(cookie, state)).toBe("/login?google=failed");
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("invalid state prevents code exchange and provider failures stay private", async () => {
+  const response = await start(new Request(origin + "/api/auth/google/start?panel=chat"));
+  const cookie = response.headers.get("set-cookie")!.split(";")[0];
+  const state = new URL(response.headers.get("location")!).searchParams.get("state")!;
+  const realFetch = globalThis.fetch;
+  let attempts = 0;
+  globalThis.fetch = (async () => {
+    attempts++;
+    return Response.json({ error: "invalid_grant", error_description: "private" }, { status: 400 });
+  }) as typeof fetch;
+  try {
+    const exchange = (value: string) => callback(new Request(
+      settings.GOOGLE_REDIRECT_URI + "?code=sample&state=" + value, { headers: { cookie } },
+    ));
+    expect((await exchange("wrong")).headers.get("location")).toBe("/login?google=failed");
+    expect(attempts).toBe(0);
+    const failed = await exchange(state);
+    expect(attempts).toBe(1);
+    expect(failed.headers.get("location")).toBe("/login?google=failed&panel=chat");
+    expect(failed.headers.getSetCookie()).toHaveLength(1);
+    expect(await failed.text()).toBe("");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("Google start binds a fresh state, nonce and S256 challenge to a short-lived browser cookie", async () => {
