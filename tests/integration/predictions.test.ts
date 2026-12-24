@@ -78,7 +78,9 @@ test("two workers and a replay award each fan once on a full over including extr
   expect(await settleOver(db, sourceId)).toBeNull();
   for (const [index, userId] of users.entries()) {
     const points = [0, 3, 10][index];
-    expect(await db.prediction.findFirst({ where: { ...target, userId } })).toMatchObject({ points });
+    expect(await readPredictions(db, id, userId)).toMatchObject({
+      recent: [{ innings: 1, over: 1, bucket: buckets[index], points, runs: 11, state: "complete" }],
+    });
     expect(await db.standing.findFirst({ where: { gameId: target.gameId, userId } })).toMatchObject({ points });
   }
 });
@@ -94,6 +96,13 @@ test("restart settles a partial all-out and a wide-only chase, skips void picks 
   }
   expect(await submitPrediction(db, id, userId, { ...pick, innings: 2, bucket: "0-5" })).toBe("accepted");
   await deliver(db, id, "sim", { wides: 1 });
+  expect(await readPredictions(db, id, userId)).toMatchObject({
+    recent: [
+      { innings: 2, over: 1, state: "complete", points: null },
+      { innings: 1, over: 3, state: "void", points: null },
+      { innings: 1, over: 2, state: "complete", points: null },
+    ],
+  });
   const next = (await readMatch(db, id)).snapshot.predictionTarget!;
   expect(next).toMatchObject({ innings: 1, over: 1 });
   expect(await submitPrediction(db, id, userId, pick)).toBe("locked");

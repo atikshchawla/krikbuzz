@@ -20,10 +20,25 @@ export function readPredictions(db: PrismaClient, id: string, userId?: string) {
       where: { gameId_innings_over: advertised, state: "open", attempts: 0 },
     });
     const target = open ? advertised : null;
-    const pick = userId && target ? await tx.prediction.findUnique({
+    const saved = userId && target ? await tx.prediction.findUnique({
       where: { gameId_innings_over_userId: { ...target, userId } },
     }) : null;
-    return { target, bucket: pick?.bucket ?? null };
+    const previous = userId ? await tx.prediction.findMany({
+      where: { userId, gameId: game.id, ...(saved && { NOT: { id: saved.id } }) },
+      orderBy: [{ innings: "desc" }, { over: "desc" }],
+      select: { gameId: true, innings: true, over: true, bucket: true, points: true },
+      take: 3,
+    }) : [];
+    const overs = previous.length ? await tx.over.findMany({
+      where: { OR: previous.map(({ gameId, innings, over }) => ({ gameId, innings, over })) },
+    }) : [];
+    const recent = previous.map((pick) => {
+      const result = overs.find((row) => row.gameId === pick.gameId &&
+        row.innings === pick.innings && row.over === pick.over);
+      if (!result) throw new Error("Missing prediction over");
+      return { ...pick, state: result.state, runs: result.runs };
+    });
+    return { target, bucket: saved?.bucket ?? null, recent };
   });
 }
 
