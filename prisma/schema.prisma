@@ -241,3 +241,9 @@ model AiUsage {
   reserved Int
   requests Int
 }
+
+model CommentaryTemplate {
+  id      String   @id @map("_id")
+  text    String?
+  retryAt DateTime
+}
