@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import type { OverPredictionRequest } from "../contracts";
 import { update, writeTransaction } from "./db/transaction";
 
@@ -42,34 +42,84 @@ export function readPredictions(db: PrismaClient, id: string, userId?: string) {
   });
 }
 
-export async function submitPrediction(
-  db: PrismaClient, id: string, userId: string, pick: OverPredictionRequest & { gameId?: string },
-) {
-  let gameId = pick.gameId;
-  try {
-    return await writeTransaction(db, async (tx) => {
-      const game = await matchTarget(tx, id);
-      if (!game) return "missing";
-      const target = game.predictionTarget;
-      if (!target || target.innings !== pick.innings || target.over !== pick.over) return "locked";
-      gameId ??= target.gameId;
-      if (gameId !== target.gameId) return "locked";
+type Pick = OverPredictionRequest & { gameId?: string };
+type Decision = "accepted" | "duplicate" | "locked" | "missing";
+type Submission = {
+  userId: string;
+  pick: Pick;
+  resolve: (result: Decision) => void;
+  reject: (error: unknown) => void;
+};
 
-      // A real write conflicts with both first-attempt locking and early innings voiding.
-      // The counter and the pick roll back together on duplicate or conflict.
-      const matched = await update(tx, "Over", [{
-        q: { ...target, state: "open", attempts: 0 },
-        u: { $inc: { submissions: 1 } },
-      }]);
-      if (!matched) return "locked";
+function saveBatch(db: PrismaClient, id: string, batch: Submission[]) {
+  return writeTransaction(db, async (tx): Promise<Decision[]> => {
+    const game = await matchTarget(tx, id);
+    if (!game) return batch.map(() => "missing");
+    const target = game.predictionTarget;
+    if (!target) return batch.map(() => "locked");
 
-      await tx.prediction.createMany({ data: [{ ...target, userId, bucket: pick.bucket }] });
+    const existing = await tx.prediction.findMany({
+      where: { ...target, userId: { in: batch.map(({ userId }) => userId) } },
+      select: { userId: true },
+    });
+    const seen = new Set(existing.map(({ userId }) => userId));
+    const data: Prisma.PredictionCreateManyInput[] = [];
+    const decisions = batch.map(({ userId, pick }): Decision => {
+      // Bind older clients without a game ID to the first read, even on retry.
+      pick.gameId ??= target.gameId;
+      if (pick.gameId !== target.gameId || pick.innings !== target.innings ||
+          pick.over !== target.over) return "locked";
+      if (seen.has(userId)) return "duplicate";
+      seen.add(userId);
+      data.push({ ...target, userId, bucket: pick.bucket });
       return "accepted";
     });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return "duplicate";
+    if (!data.length) return decisions;
+
+    // A real write conflicts with first-attempt locking, voiding and other writers.
+    // The counter and unique picks roll back together on conflict.
+    const matched = await update(tx, "Over", [{
+      q: { ...target, state: "open", attempts: 0 },
+      u: { $inc: { submissions: data.length } },
+    }]);
+    if (!matched) return batch.map(() => "locked");
+    await tx.prediction.createMany({ data });
+    return decisions;
+  });
+}
+
+// Group arrivals during an in-flight transaction. Only MongoDB decides the lock
+// and uniqueness across processes. No request is acknowledged before commit.
+const queues = new WeakMap<PrismaClient, Map<string, Submission[]>>();
+
+async function drain(db: PrismaClient, id: string, queue: Submission[]) {
+  while (queue.length) {
+    const batch = queue.splice(0, 100);
+    try {
+      const results = await saveBatch(db, id, batch);
+      batch.forEach((item, index) => item.resolve(results[index]));
+    } catch (error) {
+      batch.forEach((item) => item.reject(error));
     }
-    throw error;
   }
+  queues.get(db)!.delete(id);
+}
+
+export function submitPrediction(db: PrismaClient, id: string, userId: string, pick: Pick) {
+  let matches = queues.get(db);
+  if (!matches) {
+    matches = new Map();
+    queues.set(db, matches);
+  }
+  return new Promise<Decision>((resolve, reject) => {
+    const submission = { userId, pick: { ...pick }, resolve, reject };
+    const pending = matches.get(id);
+    if (pending) {
+      pending.push(submission);
+    } else {
+      const queue = [submission];
+      matches.set(id, queue);
+      void drain(db, id, queue);
+    }
+  });
 }

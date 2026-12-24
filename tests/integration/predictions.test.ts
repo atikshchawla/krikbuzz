@@ -7,6 +7,7 @@ import { settleOver, startSettlement } from "@/lib/server/settlement";
 import { testDatabase } from "./database";
 
 const db = testDatabase();
+const otherWriter = testDatabase();
 const fan = () => new ObjectId().toHexString();
 
 async function fixture() {
@@ -22,7 +23,7 @@ test("concurrent picks save one immutable bucket per fan and hide it from other 
   const user = fan();
   const results = await Promise.all([
     submitPrediction(db, id, user, pick),
-    submitPrediction(db, id, user, { ...pick, bucket: "11+" }),
+    submitPrediction(otherWriter, id, user, { ...pick, bucket: "11+" }),
   ]);
   expect(results.toSorted()).toEqual(["accepted", "duplicate"]);
   expect(await readPredictions(db, id, user)).toMatchObject({
@@ -50,12 +51,15 @@ test("a first wide or no-ball racing two picks locks the over without losing the
     const [ball, first, second] = await Promise.all([
       deliver(db, id, "sim", extra),
       submitPrediction(db, id, user, pick),
-      submitPrediction(db, id, user, pick),
+      submitPrediction(otherWriter, id, user, pick),
     ]);
     expect(ball).toMatchObject({ seq: 1, score: { legalBalls: 0 } });
-    expect([first, second].filter((v) => v === "accepted").length).toBeLessThanOrEqual(1);
+    const accepted = [first, second].filter((v) => v === "accepted").length;
+    expect(accepted).toBeLessThanOrEqual(1);
     expect(await submitPrediction(db, id, fan(), pick)).toBe("locked");
-    expect(await readPredictions(db, id)).toMatchObject({ target: { over: 2 } });
+    const view = await readPredictions(db, id, user);
+    expect(view?.target).toMatchObject({ over: 2 });
+    expect(view?.recent).toHaveLength(accepted);
   }
 });
 
@@ -73,7 +77,7 @@ test("two workers and a replay award each fan once on a full over including extr
     where: { matchId_seq: { matchId: id, seq: 8 } },
   });
   await db.$disconnect();
-  const results = await Promise.all([settleOver(db, sourceId), settleOver(db, sourceId)]);
+  const results = await Promise.all([settleOver(db, sourceId), settleOver(otherWriter, sourceId)]);
   expect(results.filter(Boolean)).toEqual([target.gameId]);
   expect(await settleOver(db, sourceId)).toBeNull();
   for (const [index, userId] of users.entries()) {
@@ -129,3 +133,15 @@ test("restart settles a partial all-out and a wide-only chase, skips void picks 
     target: { gameId: next.gameId, innings: 1, over: 2 }, bucket: null,
   });
 }, 20_000);
+
+test("a burst of 50 fans can pick the same over without crowding out each other", async () => {
+  const { id, pick } = await fixture();
+  const users = Array.from({ length: 50 }, fan);
+  const results = await Promise.all([
+    ...users.map((user) => submitPrediction(db, id, user, pick)),
+    submitPrediction(db, id, users[0], pick),
+    submitPrediction(db, id, fan(), { ...pick, gameId: "stale" }),
+  ]);
+  expect(results.filter((v) => v === "accepted")).toHaveLength(50);
+  expect(results.slice(-2)).toEqual(["duplicate", "locked"]);
+});
