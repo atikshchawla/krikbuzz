@@ -39,9 +39,11 @@ afterAll(async () => {
   await replica?.stop();
 }, 20_000);
 
-async function withRuntime(check: (origin: string, publish: (events: unknown[]) => void) => Promise<void>) {
+async function withRuntime(
+  check: (origin: string, publish: (events: unknown[]) => void) => Promise<void>, slowModel = false,
+) {
   const server = spawn("node", ["build/test/runtime.mjs"], {
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...env, TEST_SLOW_MODEL: slowModel ? "1" : "" },
     stdio: ["pipe", "pipe", "inherit"],
     windowsHide: true,
   });
@@ -173,7 +175,7 @@ test("both hubs recover a final admin commit within one second without another t
   });
 }, 20_000);
 
-test("50 viewers match stored play, a guest replays five balls and a restart preserves the cursor", async () => {
+test("50 viewers keep up with a slow model, replay five balls and resume after restart", async () => {
   let boot = "";
   let last = 0;
   await withRuntime(async (origin) => {
@@ -191,7 +193,9 @@ test("50 viewers match stored play, a guest replays five balls and a restart pre
     expect(report).toMatchObject({ boot, hubs: [25, 25], replayed: 5, samples: 300 });
     expect(report.maxMs).toBeLessThan(1000);
     last = report.through;
-  });
+    const history = await fetch(origin + "/api/matches/demo/commentary");
+    expect((await history.json()).lines.length).toBeGreaterThan(0);
+  }, true);
   await withRuntime(async (origin) => {
     const response = await fetch(origin + "/api/health");
     expect(response.headers.get("x-runtime-boot")).not.toBe(boot);

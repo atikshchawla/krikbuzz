@@ -3,6 +3,8 @@ import { getDb } from "../../../lib/server/db/client";
 import { startSimulator } from "../../../lib/server/simulator";
 import { publishAuxiliary } from "../../../lib/server/auxiliary";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+import { startCommentary } from "../../../lib/server/commentary";
 
 let owners = 0;
 const runtime = await startRuntime({
@@ -11,8 +13,18 @@ const runtime = await startRuntime({
   async startSimulator(onBall) {
     owners++;
     const stop = await startSimulator({ db: getDb(), owner: process.env.KRIKBUZZ_SIMULATOR_OWNER, onBall });
+    const stopLines = process.env.TEST_SLOW_MODEL === "1"
+      ? startCommentary(getDb(), publishAuxiliary, async ({ prompt }) => {
+          await delay(3200);
+          const inputs: { id: number; groups: string[][] }[] = JSON.parse(prompt);
+          return JSON.stringify(inputs.map(({ id, groups }) => {
+            const phrase = groups.map((choices) => choices[0]).join(" and ");
+            return { id, text: phrase[0].toUpperCase() + phrase.slice(1) + "." };
+          }));
+        })
+      : undefined;
     return async () => {
-      await stop();
+      await Promise.all([stop(), stopLines?.()]);
       owners--;
     };
   },

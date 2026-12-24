@@ -124,13 +124,13 @@ export async function commentaryStats(db: PrismaClient) {
   return { missing: first?.missing ?? 0, oldestSeconds: Math.max(0, Math.floor(age / 1000)) };
 }
 
-export function startCommentary(db: PrismaClient, publish: Publish) {
+export function startCommentary(db: PrismaClient, publish: Publish, generate = generateText) {
   let pending: Promise<void> | undefined;
   let reportAt = 0;
   let completed = 0;
   let inputs = 0;
   async function tick() {
-    const batch = await runCommentary(db, publish);
+    const batch = await runCommentary(db, publish, generate);
     if (batch) {
       completed += batch.completed;
       inputs += batch.distinctRequests;
