@@ -5,9 +5,12 @@ export const feedSize = 36;
 export type Feed = Omit<MatchSnapshot, "predictionTarget"> & {
   balls: BallEvent[];
   scorecard: Scorecard;
+  lineups: Record<1 | 2, string[]>;
 };
 
-export function initialFeed(snapshot: MatchSnapshot, history: BallEvent[]): Feed {
+export function initialFeed(
+  snapshot: MatchSnapshot, history: BallEvent[], lineups: Feed["lineups"] = { 1: [], 2: [] },
+): Feed {
   const { matchId, gameId, seq, innings, battingTeam, bowlingTeam, score } = snapshot;
   const scorecard: Scorecard = {};
   const current = history.filter((ball) => ball.gameId === gameId && ball.seq <= seq);
@@ -15,7 +18,7 @@ export function initialFeed(snapshot: MatchSnapshot, history: BallEvent[]): Feed
   const balls = current.filter((ball) => ball.innings === innings);
   return {
     matchId, gameId, seq, innings, battingTeam, bowlingTeam, score,
-    balls: balls.slice(-feedSize).reverse(), scorecard,
+    balls: balls.slice(-feedSize).reverse(), scorecard, lineups,
   };
 }
 
@@ -28,7 +31,7 @@ export function advanceFeed(feed: Feed, event: LiveEvent): Feed | null {
   const scorecard = feed.gameId === event.gameId ? structuredClone(feed.scorecard) : {};
   recordBall(scorecard, event);
   return {
-    scorecard,
+    scorecard, lineups: feed.lineups,
     matchId: event.matchId, gameId: event.gameId, innings: event.innings,
     battingTeam: swap ? feed.bowlingTeam : feed.battingTeam,
     bowlingTeam: swap ? feed.battingTeam : feed.bowlingTeam,
