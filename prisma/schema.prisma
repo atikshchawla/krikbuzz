@@ -222,6 +222,7 @@ model PushSubscription {
   auth     String
   matchId  String
   wickets  Boolean @default(true)
+  subscribedAt DateTime?
 
   @@index([matchId, wickets])
 }
