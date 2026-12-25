@@ -48,8 +48,8 @@ test("a failed batch backs off, reuses one request for duplicates and recovers a
   const tick = () => runCommentary(db, (line) => events.push(line), async ({ prompt }) => {
     calls++;
     if (calls <= 2) throw new Error("unavailable");
-    return JSON.stringify(JSON.parse(prompt).map(({ id, groups }: { id: number; groups: string[][] }) =>
-      ({ id, text: groups[0].includes("four") ? "Four!" : "No run." })));
+    return JSON.stringify(JSON.parse(prompt).map(({ id, alternatives }: { id: number; alternatives: string[] }) =>
+      ({ id, text: alternatives.includes("Four!") ? "Four!" : "No run." })));
   }, () => now);
   await tick();
   now += 61_000;

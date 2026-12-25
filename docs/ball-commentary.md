@@ -32,7 +32,9 @@ The server module `@/lib/server/ai` exposes
 Use 1–512 output tokens and at most 8,192 combined UTF-8 input bytes.
 Callers validate returned text and handle failures. The adapter pins
 [Granite 4.0 H Micro](https://developers.cloudflare.com/workers-ai/models/granite-4.0-h-micro/)
-and uses a five-second timeout. A 429 or three consecutive failures pause
+and uses a five-second timeout. Granite choices require a completed assistant
+message with a stop reason and no refusal. Legacy `result.response` is
+accepted only when choices are absent. A 429 or three consecutive failures pause
 calls in that process for a minute. No provider retries or paid fallback.
 
 [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
@@ -45,9 +47,9 @@ cannot inspect account plans, other applications' usage or future pricing.
 Each request reserves `ceil((bytes + 512) × 0.0016 + maxTokens × 0.011)`
 before sending. Rounding up and counting each byte as a token provides a
 conservative estimate. Failed calls keep their reservation. A local dry run
-of the prompt for one dot ball measured 335 bytes and 40 output tokens
+of the prompt for one dot ball measured 271 bytes and 40 output tokens
 allowed (2 reserved neurons). A batch of all 12 simulator outcomes measured
-974 bytes and 480 allowed tokens (8 reserved). These are estimates. Measure
+1,058 bytes and 480 allowed tokens (8 reserved). These are estimates. Measure
 real usage and output acceptance with a dedicated account before claiming
 coverage. At 34,560 deliveries per day even two reserved neurons per ball
 would exceed the allocation.
@@ -60,7 +62,8 @@ would exceed the allocation.
   one minute across batches. Jobs retry after one, two and four minutes,
   then hourly. Quota resets at midnight UTC. Recovery waits for the next
   eligible retry.
-- The model composes a short English line per ID from allowed phrases.
+- The model chooses one complete English line per ID. Trim outer whitespace
+  and require an exact match with that delivery's alternatives before storage.
   Inputs contain only the result, with distinct bat runs, all four extra
   counts and dismissal kind in the cache key. No name, score, over, or
   game context enters the prose. Reject duplicate IDs, missing punctuation,

@@ -16,11 +16,8 @@ const runtime = await startRuntime({
     const stopLines = process.env.TEST_SLOW_MODEL === "1"
       ? startCommentary(getDb(), publishAuxiliary, async ({ prompt }) => {
           await delay(3200);
-          const inputs: { id: number; groups: string[][] }[] = JSON.parse(prompt);
-          return JSON.stringify(inputs.map(({ id, groups }) => {
-            const phrase = groups.map((choices) => choices[0]).join(" and ");
-            return { id, text: phrase[0].toUpperCase() + phrase.slice(1) + "." };
-          }));
+          const inputs: { id: number; alternatives: string[] }[] = JSON.parse(prompt);
+          return JSON.stringify(inputs.map(({ id, alternatives }) => ({ id, text: alternatives[0] })));
         })
       : undefined;
     return async () => {
