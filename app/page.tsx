@@ -1,9 +1,15 @@
-import Link from "next/link";
+import { cookies } from "next/headers";
+import { browserFan } from "@/lib/server/auth";
+import { SessionControl } from "./session-control";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { getDb } from "@/lib/server/db/client";
 import { readMatchFeed } from "@/lib/server/db/match-feed";
 import { MatchCentre } from "./match-centre";
+
+async function Account() {
+  return <SessionControl fan={await browserFan(await cookies())} />;
+}
 
 async function Demo() {
   await connection();
@@ -40,13 +46,9 @@ export default function Home() {
             </svg>
             Krikbuzz Live
           </h1>
-          <Link href="/login" className="flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-[#b5cec6] px-3 text-sm font-bold text-[#07594c] hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 min-[370px]:px-4">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4.5" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="7" r="4" />
-              <path d="M4 21a8 8 0 0 1 16 0" />
-            </svg>
-            Sign in
-          </Link>
+          <Suspense fallback={null}>
+            <Account />
+          </Suspense>
         </div>
       </header>
       <main>
