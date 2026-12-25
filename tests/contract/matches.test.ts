@@ -64,6 +64,31 @@ test("public matches and the guest home reflect the latest committed score witho
   expect(scorecard).toContain("Yet to bat");
 });
 
+test("the match header follows the browser session and keeps the scorecard selected", async () => {
+  const page = url("/?panel=scorecard");
+  const fan = { name: "Asha Patel", email: crypto.randomUUID() + "@example.test", password: crypto.randomUUID() };
+  const signup = await fetch(url("/api/auth/signup"), {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fan),
+  });
+  expect(signup.status).toBe(200);
+  const cookie = signup.headers.get("set-cookie")!.split(";")[0];
+  const home = async () => (await fetch(page, { headers: { cookie } })).text();
+  const html = await home();
+  expect(html.includes(fan.name)).toBe(true);
+  expect(html.includes("Sign out")).toBe(true);
+  expect(html.includes("Sign in")).toBe(false);
+  expect(html.includes(fan.email)).toBe(false);
+  expect(html.includes(cookie.split("=")[1])).toBe(false);
+
+  const logout = await fetch(url("/api/auth/logout"), {
+    method: "POST", headers: { cookie, origin: page.origin },
+  });
+  expect(logout.status).toBe(204);
+  const guest = await home();
+  expect(guest.includes(fan.name)).toBe(false);
+  expect(guest.includes('href="/login?panel=scorecard"')).toBe(true);
+}, 15_000);
+
 test("the predictions link opens the panel and keeps picks unavailable until connected", async () => {
   const home = await (await fetch(url("/"))).text();
   expect(home.includes('href="?panel=predictions"')).toBe(true);

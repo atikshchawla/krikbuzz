@@ -66,6 +66,17 @@ async function authenticate(request: Request) {
       return authError(403, "Invalid request origin.");
     }
   }
+  return lookupSession(token);
+}
+
+export async function browserFan(cookies: { get(name: string): { value: string } | undefined }) {
+  const session = await lookupSession(cookies.get(cookieName)?.value);
+  if (session instanceof Response) return session.status === 401 ? null : undefined;
+  const { id, name } = session.user;
+  return { id, name };
+}
+
+async function lookupSession(token: string | undefined) {
   if (!token) return authError(401, "Sign in to continue.");
   try {
     const session = await getDb().session.findUnique({
