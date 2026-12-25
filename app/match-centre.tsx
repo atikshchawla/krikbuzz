@@ -6,6 +6,8 @@ import type { BallEvent } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
 import { scoreMetrics } from "@/lib/t20";
 import { PredictionsPanel } from "./predictions-panel";
+import { ChatPanel } from "./chat-panel";
+import { AskPanel } from "./ask-panel";
 import { Scorecard } from "./scorecard";
 import { Leaderboard } from "./leaderboard";
 import { useLiveFeed } from "./use-live-feed";
@@ -146,6 +148,8 @@ const panels: { id: string; label: string; Component: ComponentType<PanelProps> 
   { id: "scorecard", label: "Scorecard", Component: Scorecard },
   { id: "predictions", label: "Predictions", Component: PredictionsPanel },
   { id: "leaderboard", label: "Leaderboard", Component: Leaderboard },
+  { id: "chat", label: "Chat", Component: ChatPanel },
+  { id: "ask", label: "Ask", Component: AskPanel },
 ];
 
 function Navigation({ active, desktop = false }: { active: string; desktop?: boolean }) {

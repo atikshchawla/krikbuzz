@@ -67,3 +67,11 @@ test.each(["/api/auth/callback/google", "/api/auth/google/callback"])(
     }
   },
 );
+
+test("plaintext Redis is restricted to a port on IPv4 loopback for local tests", () => {
+  const REDIS_URL = "redis://127.0.0.1:6379";
+  expect(readConfig({ REDIS_URL }).REDIS_URL).toBe(REDIS_URL);
+  for (const remote of ["redis://127.0.0.1:6379@example.test", "redis://127.0.0.1.example.test:6379"]) {
+    expect(() => readConfig({ REDIS_URL: remote })).toThrow("Invalid REDIS_URL");
+  }
+});
