@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Game, Prisma, PrismaClient } from "@prisma/client";
 import { update, writeTransaction, type MongoUpdate } from "./transaction";
 import { ObjectId } from "bson";
 import type { BallEvent, PredictionTarget } from "@/lib/contracts";
@@ -23,55 +23,52 @@ export function acquireLease(db: PrismaClient, matchId: string, owner: string) {
 export type Lease = NonNullable<Awaited<ReturnType<typeof acquireLease>>>;
 
 export type Delivery = {
+  previousGame?: Game;
   ball: Omit<BallEvent, "type" | "matchId" | "gameId" | "seq">;
   state: Prisma.InputJsonObject;
   predictionTarget: PredictionTarget | null;
   end?: "over" | "innings" | { result: string };
 };
 
-async function saveGame(tx: Prisma.TransactionClient, lease: Lease, delivery: Delivery) {
-  const { ball, state, predictionTarget, end } = delivery;
-  const snapshot = { innings: ball.innings, score: ball.score, state, predictionTarget };
-  const fields = typeof end === "object"
-    ? { ...snapshot, result: end.result, endedAt: { $date: ball.timestamp } }
-    : snapshot;
-  const updated = await update(tx, "Game", [{
-    q: { _id: lease.gameId, matchId: lease.matchId, endedAt: null },
-    u: { $set: fields },
-  }]);
-  if (updated) return lease.gameId;
-
-  // Only rollover needs the old teams and advertised ID. Keep the final
-  // snapshot untouched and switch the match cursor with the new opening ball.
-  const last = await tx.game.findUniqueOrThrow({
-    where: { id: lease.gameId, matchId: lease.matchId },
-  });
-  if (!last.endedAt || !last.predictionTarget) throw new Error("Missing next game");
-  const { gameId } = last.predictionTarget;
-  await tx.game.createMany({
-    data: [{
-      id: gameId, matchId: lease.matchId, home: last.home, away: last.away, ...snapshot,
-      ...(typeof end === "object" && { result: end.result, endedAt: new Date(ball.timestamp) }),
-    }],
-  });
-  await update(tx, "Match", [{ q: { _id: lease.matchId }, u: { $set: { currentGameId: gameId } } }]);
-  return gameId;
-}
-
 export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Delivery) {
   return writeTransaction(db, async (tx): Promise<BallEvent | null> => {
     const { owner, version, matchId, seq } = lease;
+    // The same fence protects the snapshot used by the reducer and the rollover.
+    const { previousGame, ball, predictionTarget, end, state } = delivery;
+    const nextId = previousGame?.predictionTarget?.gameId;
+    if (previousGame && (!previousGame.endedAt || previousGame.id !== lease.gameId ||
+        previousGame.matchId !== matchId || !nextId || nextId === lease.gameId)) {
+      throw new Error("Invalid previous game");
+    }
+    const gameId = nextId ?? lease.gameId;
     const claimed = await update(tx, "Match", [{
       q: {
         _id: matchId, currentGameId: lease.gameId, seq, version,
         leaseOwner: owner, leaseUntil: { $gt: { $date: new Date().toISOString() } },
       },
-      u: { $inc: { seq: 1 } },
+      u: { $inc: { seq: 1 }, ...(previousGame && { $set: { currentGameId: gameId } }) },
     }]);
     if (!claimed) return null;
 
-    const gameId = await saveGame(tx, lease, delivery);
-    const { ball, predictionTarget, end } = delivery;
+    const snapshot = { innings: ball.innings, score: ball.score, state, predictionTarget };
+    if (previousGame) {
+      const { home, away } = previousGame;
+      await tx.game.createMany({
+        data: [{
+          id: gameId, matchId, home, away, ...snapshot,
+          ...(typeof end === "object" && { result: end.result, endedAt: new Date(ball.timestamp) }),
+        }],
+      });
+    } else {
+      const fields = typeof end === "object"
+        ? { ...snapshot, result: end.result, endedAt: { $date: ball.timestamp } }
+        : snapshot;
+      const updated = await update(tx, "Game", [{
+        q: { _id: gameId, matchId, endedAt: null },
+        u: { $set: fields },
+      }]);
+      if (!updated) throw new Error("Expected active game");
+    }
     const event = { ...ball, matchId, gameId, seq: seq + 1 };
     // Supplying the ObjectId lets jobs reference the ball without a readback.
     const sourceId = new ObjectId().toHexString();

@@ -87,7 +87,16 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
       throw new Error("Next.js health check failed");
     }
     clearTimeout(timeout);
-    stopSimulator = await startSimulator?.(hubs.publish);
+    stopSimulator = await startSimulator?.((ball) => {
+      const committed = Date.now();
+      hubs.publish(ball);
+      const writeMs = committed - Date.parse(ball.timestamp);
+      const enqueueMs = Date.now() - committed;
+      // Log only slow ticks, after handing the committed ball to both hubs.
+      if (writeMs + enqueueMs >= 500) {
+        console.warn(JSON.stringify({ slowDelivery: { boot, seq: ball.seq, writeMs, enqueueMs } }));
+      }
+    });
     server.on("request", (req, res) => {
       const proxy = request({
         hostname: loopback, port: upstream.port, path: req.url,

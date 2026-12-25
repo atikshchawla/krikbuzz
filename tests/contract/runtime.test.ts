@@ -8,6 +8,7 @@ import { ObjectId } from "bson";
 import { readPredictions, submitPrediction } from "@/lib/server/predictions";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { delayMongo } from "../../scripts/delayed-mongo.mjs";
 
 const env = {
   DATABASE_URL: "", SESSION_SECRET: crypto.randomUUID(),
@@ -15,6 +16,7 @@ const env = {
 };
 let replica: MongoMemoryReplSet;
 let db: PrismaClient;
+let proxy: Awaited<ReturnType<typeof delayMongo>> | undefined;
 
 beforeAll(async () => {
   replica = await MongoMemoryReplSet.create({
@@ -25,6 +27,11 @@ beforeAll(async () => {
     env: { ...process.env, ...env }, stdout: "ignore",
   });
   expect(await push.exited).toBe(0);
+  const delayMs = Number(process.env.TEST_MONGO_DELAY_MS);
+  if (delayMs === 55 || delayMs === 90) {
+    proxy = await delayMongo(env.DATABASE_URL, delayMs);
+    env.DATABASE_URL = proxy.url;
+  }
   db = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   await seedMatch(db);
   await Bun.build({
@@ -38,6 +45,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db?.$disconnect();
+  proxy?.close();
   await replica?.stop();
 }, 20_000);
 
@@ -290,6 +298,17 @@ test("50 viewers keep up during settlement and slow commentary, replay five ball
     const report = JSON.parse(output);
     expect(report).toMatchObject({ boot, hubs: [25, 25], replayed: 5, samples: 300 });
     expect(report.maxMs).toBeLessThan(1000);
+    const maxima = [];
+    expect(report.deliveries).toHaveLength(6);
+    for (const [i, delivery] of report.deliveries.entries()) {
+      expect(delivery.seq).toBe(report.baseline + i + 1);
+      expect(delivery.hubs).toMatchObject([{ hub: "1" }, { hub: "2" }]);
+      for (const hub of delivery.hubs) {
+        expect(hub.minMs).toBeLessThanOrEqual(hub.maxMs);
+        maxima.push(hub.maxMs);
+      }
+    }
+    expect(Math.max(...maxima)).toBe(report.maxMs);
     last = report.through;
     const history = await fetch(origin + "/api/matches/demo/commentary");
     expect((await history.json()).lines.length).toBeGreaterThan(0);

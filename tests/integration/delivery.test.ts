@@ -120,7 +120,16 @@ test("a chase closes the partial over and the next game continues the replay cur
   expect(await db.over.findFirst({ where: { gameId, innings: 2 } }))
     .toMatchObject({ state: "complete", runs: 2 });
 
-  const openingBall = await tick(wide(nextId));
+  const previousGame = (await readMatch(db, matchId)).game;
+  const opening = { ...wide(nextId), previousGame };
+  const stale = (await acquireLease(db, matchId, "sim"))!;
+  const current = (await acquireLease(db, matchId, "sim"))!;
+  expect(await commitDelivery(db, stale, opening)).toBeNull();
+  const invalid = { ...opening, ball: { ...opening.ball, attempt: 2 } };
+  await expect(commitDelivery(db, current, invalid)).rejects.toThrow("Unexpected over");
+  expect((await readMatch(db, matchId)).snapshot).toMatchObject({ gameId, seq: 3 });
+  expect(await db.game.count({ where: { matchId } })).toBe(1);
+  const openingBall = await commitDelivery(db, current, opening);
   expect(openingBall).toMatchObject({ gameId: nextId, seq: 4 });
   expect((await readMatch(db, matchId)).snapshot).toMatchObject({ gameId: nextId, seq: 4 });
   expect(await db.game.count({ where: { matchId } })).toBe(2);
