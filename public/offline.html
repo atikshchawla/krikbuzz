@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#074540">
+<title>Offline scorecard · Krikbuzz Live</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#f0f5f3; color:#103632; font:16px/1.45 system-ui,sans-serif }
+  header { background:white; padding:16px; color:#074540; font:bold italic 23px system-ui; letter-spacing:-1px }
+  main, header div { max-width:720px; margin:auto }
+  main { padding-bottom:32px }
+  section, article { margin:12px 0; background:white; overflow:hidden }
+  section { padding:18px; background:#074540; color:white }
+  strong { color:#ffe298; font-size:14px }
+  h1 { font-size:20px; margin:12px 0 0 }
+  h2 { margin:0; padding:16px 12px; font-size:17px }
+  h2 span { display:block; color:#49665f; font-size:14px; font-weight:500 }
+  p { margin:4px 0 }
+  #total { font-size:30px; font-weight:800; letter-spacing:-1px }
+  #status { color:#dcf6ef; font-size:14px }
+  button { margin-top:12px; border:none; padding:12px 20px; min-height:44px; border-radius:24px;
+    color:#074540; background:white; font:bold 14px system-ui; cursor:pointer }
+  table { width:100%; border-collapse:collapse; font-size:14px; text-align:center; font-variant-numeric:tabular-nums }
+  th,td { padding:10px 3px; border-bottom:1px solid #e5edea }
+  th:first-child { width:39%; text-align:left; padding-left:12px; overflow-wrap:anywhere }
+  tr>:last-child { padding-right:12px }
+  thead { background:#edf5f2; color:#395c55; font-size:12px }
+  small { display:block; color:#49665f; font-size:12px; font-weight:400 }
+  article p { padding:6px 12px; font-size:14px; color:#395c55 }
+  @media(min-width:760px) { article,section { border-radius:16px } }
+</style>
+<header><div>Krikbuzz Live</div></header>
+<main>
+  <section>
+    <strong>Offline · Score may be out of date</strong>
+    <div id="summary"></div>
+    <p id="status" role="status">No saved scorecard. Connect to load the match.</p>
+    <button type="button">Retry live score</button>
+  </section>
+  <div id="cards"></div>
+</main>
+<script>
+  function add(parent, tag, value) {
+    const node = document.createElement(tag);
+    if (value !== undefined) node.textContent = value;
+    parent.append(node);
+    return node;
+  }
+
+  function table(parent, columns, rows) {
+    const grid = add(parent, "table");
+    const head = add(add(grid, "thead"), "tr");
+    for (const label of columns) add(head, "th", label).scope = "col";
+    const body = add(grid, "tbody");
+    for (const [name, note, ...values] of rows) {
+      const row = add(body, "tr");
+      const player = add(row, "th", name);
+      player.scope = "row";
+      add(player, "small", note);
+      for (const value of values) add(row, "td", value);
+    }
+  }
+
+  function show(saved) {
+    if (!saved) return;
+    const cards = document.createDocumentFragment();
+    for (const card of saved.innings) {
+      const article = add(cards, "article");
+      add(add(article, "h2", card.team + " · " + card.label), "span", card.total);
+      table(article, ["Batter", "R", "B", "4s", "6s", "SR"], card.batting);
+      add(article, "p", card.extras);
+      if (card.unused) add(article, "p", "Yet to appear · " + card.unused);
+      table(article, ["Bowler", "O", "M", "R", "W", "Econ"], card.bowling);
+    }
+    if (!saved.innings.length) add(add(cards, "article"), "p", "Waiting for the first ball.");
+    const summary = document.querySelector("#summary");
+    add(summary, "h1", saved.batting + " vs " + saved.bowling);
+    add(summary, "p", saved.total).id = "total";
+    if (saved.target !== null) add(summary, "p", "Target " + saved.target);
+    document.querySelector("#status").textContent = "Last updated " + new Date(saved.updated).toLocaleString();
+    document.querySelector("#cards").append(cards);
+  }
+
+  try {
+    show(JSON.parse(localStorage.getItem("krikbuzz-scorecard-v1")));
+  } catch {
+    // Keep the retry control usable when storage is blocked or unreadable.
+  }
+
+  function resume() {
+    location.replace("/?panel=scorecard");
+  }
+  document.querySelector("button").onclick = resume;
+  window.addEventListener("online", resume);
+  // Network failures can leave navigator.onLine true.
+  setInterval(async () => {
+    if (!navigator.onLine || document.hidden) return;
+    try {
+      const response = await fetch("/api/health", { credentials: "omit", cache: "no-store" });
+      if (response.ok && (await response.json()).status === "ok") resume();
+    } catch {
+      // Still offline.
+    }
+  }, 15000);
+</script>
+</html>

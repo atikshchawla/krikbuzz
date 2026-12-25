@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  icons: { apple: "/ball-192.png" },
   title: "Krikbuzz Live",
   description: "T20 match centre",
 };
