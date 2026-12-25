@@ -28,6 +28,7 @@ export function startVoice(create: () => Recognition, done: (outcome: Outcome) =
   let text = "";
   mic.lang = "en-IN";
   mic.onresult = ({ results }) => {
+    if (!active) return;
     text = Array.from(results).filter(result => result.isFinal)
       .map(result => result[0].transcript.trim()).join(" ").trim();
   };
@@ -38,7 +39,12 @@ export function startVoice(create: () => Recognition, done: (outcome: Outcome) =
   }
   mic.onerror = ({ error }) => finish({ error: voiceError(error) });
   mic.onend = () => finish(text ? { text } : { error: voiceError("no-speech") });
-  mic.start();
+  try {
+    mic.start();
+  } catch (error) {
+    active = false;
+    throw error;
+  }
   return {
     stop: () => mic.stop(),
     cancel() {

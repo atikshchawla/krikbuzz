@@ -6,7 +6,7 @@ class Recognition {
   started = false;
   stopped = false;
   aborted = false;
-  onresult?: (event: { results: { isFinal: boolean; 0: { transcript: string } }[] }) => void;
+  onresult?: (event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void;
   onend?: () => void;
   onerror?: (event: { error: string }) => void;
   start() { this.started = true; }
@@ -50,4 +50,14 @@ test("Permission denial wins over the trailing end event", () => {
   mic.onerror?.({ error: "not-allowed" });
   mic.onend?.();
   expect(outcomes).toEqual([{ error: "Microphone access denied. Type your question or allow access and retry." }]);
+});
+
+test("A rejected start cannot deliver a queued transcript", () => {
+  const mic = new Recognition();
+  mic.start = () => { throw new DOMException("Blocked", "NotAllowedError"); };
+  const outcomes: unknown[] = [];
+  expect(() => startVoice(() => mic, outcome => outcomes.push(outcome))).toThrow();
+  mic.say("late");
+  mic.onend?.();
+  expect(outcomes).toEqual([]);
 });
