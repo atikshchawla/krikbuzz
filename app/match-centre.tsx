@@ -5,6 +5,7 @@ import { useState, type ComponentType } from "react";
 import type { BallEvent } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
 import { scoreMetrics } from "@/lib/t20";
+import { PredictionsPanel } from "./predictions-panel";
 import { Scorecard } from "./scorecard";
 import { Leaderboard } from "./leaderboard";
 import { useLiveFeed } from "./use-live-feed";
@@ -138,6 +139,7 @@ export type PanelProps = { feed: Feed; status: string };
 // the selected panel on desktop and is the default destination on mobile.
 const panels: { id: string; label: string; Component: ComponentType<PanelProps> }[] = [
   { id: "scorecard", label: "Scorecard", Component: Scorecard },
+  { id: "predictions", label: "Predictions", Component: PredictionsPanel },
   { id: "leaderboard", label: "Leaderboard", Component: Leaderboard },
 ];
 

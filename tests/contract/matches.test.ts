@@ -94,6 +94,16 @@ test("guests see final standings until the first ball of the next game", async (
   expect((await fetch(url("/api/matches/missing/leaderboard"))).status).toBe(404);
 }, 15_000);
 
+test("the predictions link opens the panel and keeps picks unavailable until connected", async () => {
+  const home = await (await fetch(url("/"))).text();
+  expect(home.includes('href="?panel=predictions"')).toBe(true);
+  const panel = await (await fetch(url("/?panel=predictions"))).text();
+  expect(panel).toContain('href="?panel=predictions" aria-current="page"');
+  expect(panel).toContain("Predict the next over");
+  expect(panel).toContain("Waiting for the live score");
+  expect(panel).not.toContain("Lock my pick");
+});
+
 test("history returns every attempt after a single safe cursor in sequence order", async () => {
   await seedMatch(db, "replay");
   const a = await deliver(db, "replay", "contract", { wides: 1 });
@@ -145,4 +155,48 @@ test("a fan cannot change the score and an admin commits one delivery under the 
   const event = await res.json();
   expect(event).toMatchObject({ type: "ball", matchId: id, seq: 2, attempt: 2 });
   expect(await history()).toEqual({ balls: [first, event] });
+}, 15_000);
+
+test("predictions require a fan, validate the advertised target and keep saved picks private", async () => {
+  await seedMatch(db, "picks");
+  const endpoint = url("/api/matches/picks/predictions");
+  const guest = await fetch(endpoint);
+  expect(guest.status).toBe(200);
+  expect(guest.headers.get("cache-control")).toContain("no-store");
+  const { target, bucket } = await guest.json();
+  expect(target).toMatchObject({ innings: 1, over: 1 });
+  expect(bucket).toBeNull();
+
+  const signup = await fetch(url("/api/auth/signup"), {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Fan", email: crypto.randomUUID() + "@example.test", password: crypto.randomUUID(),
+    }),
+  });
+  const cookie = signup.headers.get("set-cookie")!.split(";")[0];
+  const { token } = await signup.json() as AuthResponse;
+  const bearer = { authorization: "Bearer " + token };
+  const post = (body: unknown, headers: Record<string, string> = bearer) => fetch(endpoint, {
+    method: "POST", headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  const pick = { innings: 1, over: 1, bucket: "0-5" };
+  expect((await post(pick, {})).status).toBe(401);
+  expect((await post(pick, { cookie, origin: "https://foreign.test" })).status).toBe(403);
+  for (const invalid of [null, { innings: "1" }, { over: 0 }, { over: 21 }, { over: 1.5 },
+    { bucket: "5-10" }, { gameId: null }]) {
+    expect((await post(invalid && { ...pick, ...invalid })).status).toBe(400);
+  }
+  expect((await post({ ...pick, gameId: "stale" })).status).toBe(409);
+  expect((await post({ ...pick, userId: "spoof", points: 10 })).status).toBe(201);
+  expect((await post(pick)).status).toBe(409);
+  const saved = await fetch(endpoint, { headers: bearer });
+  expect(saved.headers.get("cache-control")).toContain("no-store");
+  expect(await saved.json()).toMatchObject({ target, bucket: "0-5" });
+  expect(await (await fetch(endpoint)).json()).toMatchObject({ bucket: null });
+  await deliver(db, "picks", "sim", { wides: 1 });
+  expect((await post(pick)).status).toBe(409);
+  expect((await post({ ...target, over: 2, bucket: "11+" }, {
+    cookie, origin: endpoint.origin,
+  })).status).toBe(201);
 }, 15_000);
