@@ -5,6 +5,28 @@ Sign in and open Ask. Select an example to edit it or type a question of up to
 innings?” or “What is the run rate?”. The panel displays the delivery sequence
 used for the answer. Ask again to include later play.
 
+## Voice questions
+
+Select **Use voice** and allow microphone access. Speak one question in
+English (recognition uses en-IN). Pause or select **Stop listening** to
+finish. A final transcript replaces the draft. Review or edit it, then
+select **Ask** or press Enter in the field. A message flags transcripts
+cut to the 280-character limit.
+
+**Cancel** keeps the original draft. Typing or picking an example during
+recognition discards the voice session. Leaving Ask or changing games
+also cancels listening. If the browser lacks speech recognition, denies
+permission or hears nothing, use the same text field and examples.
+
+Krikbuzz never records or stores audio. The browser may send audio to
+its speech service. Only a manually submitted question reaches the Ask API.
+
+The [listening](images/voice-listening.png) and [review](images/voice-review.png)
+screenshots use an isolated Ask panel with simulated recognition. To check
+a supported browser, try Stop, edit the draft and verify one Ask request
+on submission. Repeat with Cancel and with microphone permission blocked.
+Both should preserve existing text and send no request.
+
 ## What an answer covers
 
 The server reads the current game through a committed match sequence before
