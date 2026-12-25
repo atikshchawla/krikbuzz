@@ -93,3 +93,32 @@ test("only fresh wickets send once per device, with encrypted requests and no re
   expect(deleted).toEqual(["gone"]);
   expect(sent).toEqual(["ok"]);
 });
+
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+test("worker shows a fresh wicket with a stable tag and opens only the match", async () => {
+  const handlers: Record<string, (event: object) => void> = {};
+  const shown: NotificationOptions[] = [];
+  const opened: string[] = [];
+  runInNewContext(readFileSync("public/sw.js", "utf8"), {
+    URL, self: {
+      location: { origin: "https://match.test" },
+      addEventListener(name: string, fn: typeof handlers[string]) { handlers[name] = fn; },
+      registration: { showNotification: async (_: string, options: NotificationOptions) => shown.push(options) },
+      clients: { matchAll: async () => [], openWindow: async (url: string) => opened.push(url) },
+    },
+  });
+  const payload = { body: "Ali caught · 42/2", seq: 7, timestamp: Date.now(), url: "https://other.test" };
+  let work;
+  function waitUntil(promise: Promise<void>) { work = promise; }
+  handlers.push({ data: { json: () => ({ ...payload, timestamp: 0 }) }, waitUntil });
+  await work;
+  expect(shown).toHaveLength(0);
+  handlers.push({ data: { json: () => payload }, waitUntil });
+  await work;
+  expect(shown).toMatchObject([{ tag: "wicket-demo-7", body: payload.body }]);
+  handlers.notificationclick({ notification: { close() {} }, waitUntil });
+  await work;
+  expect(opened).toEqual(["/"]);
+});

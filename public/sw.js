@@ -17,7 +17,7 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-// Leave API calls, writes, assets and future push events independent of navigation.
+// Leave API calls, writes, assets and push events independent of navigation.
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || request.mode !== "navigate") return;
@@ -29,4 +29,27 @@ self.addEventListener("fetch", (event) => {
     if (!response) throw error;
     return response;
   }));
+});
+
+self.addEventListener("push", (event) => {
+  let data;
+  try {
+    data = event.data?.json();
+  } catch {
+    return;
+  }
+  if (!Number.isSafeInteger(data?.seq) || data.seq < 1 || typeof data.body !== "string" ||
+      !Number.isFinite(data.timestamp) || Date.now() - data.timestamp > 30000) return;
+  event.waitUntil(self.registration.showNotification("Wicket! · Krikbuzz Live", {
+    body: data.body, icon: "/ball-192.png", tag: "wicket-demo-" + data.seq,
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const match = windows.find((client) => client.url === self.location.origin + "/");
+    return match ? match.focus() : self.clients.openWindow("/");
+  })());
 });
