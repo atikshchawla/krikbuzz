@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { GET as start } from "@/app/api/auth/google/start/route";
-import { GET as callback } from "@/app/api/auth/google/callback/route";
+import { GET as callback } from "@/app/api/auth/callback/google/route";
 import { GET as session } from "@/app/api/auth/session/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { testDatabase } from "./database";
@@ -12,7 +12,7 @@ const origin = "https://match.test";
 const settings = {
   GOOGLE_CLIENT_ID: "test-client",
   GOOGLE_CLIENT_SECRET: "test-secret",
-  GOOGLE_REDIRECT_URI: origin + "/api/auth/google/callback",
+  GOOGLE_REDIRECT_URI: origin + "/api/auth/callback/google",
   SESSION_SECRET: crypto.randomUUID(),
 };
 const previous = new Map(Object.keys(settings).map(key => [key, process.env[key]]));

@@ -48,16 +48,22 @@ test("rejects a short session secret", () => {
   expect(() => readConfig({ SESSION_SECRET: "short" })).toThrow(/^Invalid SESSION_SECRET$/);
 });
 
-test("Google needs an exact HTTPS callback or an HTTP localhost callback", () => {
-  const client = { GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret" };
-  const path = "/api/auth/google/callback";
-  expect(() => readConfig(client)).toThrow("Missing GOOGLE_REDIRECT_URI");
-  for (const origin of ["https://match.test", "http://localhost:3000"]) {
-    const settings = { ...client, GOOGLE_REDIRECT_URI: origin + path };
-    expect(readConfig(settings)).toMatchObject(settings);
-  }
-  for (const uri of ["bad", "http://match.test" + path, "https://user@match.test" + path,
-    "https://match.test/other", "https://match.test" + path + "?panel=chat", "https://match.test" + path + "#fragment"]) {
-    expect(() => readConfig({ ...client, GOOGLE_REDIRECT_URI: uri })).toThrow(/^Invalid GOOGLE_REDIRECT_URI$/);
-  }
-});
+test.each(["/api/auth/callback/google", "/api/auth/google/callback"])(
+  "Google accepts only the exact %s URI on HTTPS or HTTP localhost",
+  (path) => {
+    const client = { GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret" };
+    expect(() => readConfig(client)).toThrow("Missing GOOGLE_REDIRECT_URI");
+    for (const origin of ["https://match.test", "http://localhost:3000"]) {
+      const settings = { ...client, GOOGLE_REDIRECT_URI: origin + path };
+      expect(readConfig(settings)).toMatchObject(settings);
+    }
+    const callback = "https://match.test" + path;
+    for (const uri of [
+      "bad", "http://match.test" + path, "https://user@match.test" + path,
+      "https://match.test/other", "https://match.test/extra/.." + path,
+      callback + "/", callback + "?panel=chat", callback + "#fragment",
+    ]) {
+      expect(() => readConfig({ ...client, GOOGLE_REDIRECT_URI: uri })).toThrow(/^Invalid GOOGLE_REDIRECT_URI$/);
+    }
+  },
+);
