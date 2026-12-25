@@ -1,3 +1,7 @@
+import type { PrismaClient } from "@prisma/client";
+import type { ChatMessage, LiveEvent } from "../contracts";
+import { chatHistorySize } from "../chat-history";
+
 type Generate = (request: {
   purpose: "chat"; system: string; prompt: string; maxTokens: number;
 }) => Promise<string>;
@@ -11,7 +15,9 @@ function obviousAbuse(text: string) {
     || /killyourself|fuckyou/.test(folded.replace(/\s/g, ""));
 }
 
-export async function moderateChat(input: unknown, generate: Generate) {
+export async function moderateChat(input: unknown, generate: Generate): Promise<
+  { text: string } | { status: 400 | 422 | 503 }
+> {
   if (typeof input !== "string" || input.length > 2048 || !input.isWellFormed()) return { status: 400 };
   const text = input.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[\s\p{Cc}]+/gu, " ").trim();
   if ([...text].length > 280 ||
@@ -25,4 +31,49 @@ export async function moderateChat(input: unknown, generate: Generate) {
   }).catch(() => "");
   if (verdict.trim() === "ALLOW") return { text };
   return { status: verdict.trim() === "BLOCK" ? 422 : 503 };
+}
+
+type Author = ChatMessage["author"];
+type ChatEvent = Extract<LiveEvent, { type: "chat" }>;
+
+function publicMessage(row: { id: string; text: string; timestamp: Date }, author: Author): ChatMessage {
+  const { id, text, timestamp } = row;
+  return { id, text, timestamp: timestamp.toISOString(), author: { id: author.id, name: author.name } };
+}
+
+async function matchExists(db: PrismaClient, id: string) {
+  return db.match.findUnique({ where: { id }, select: { id: true } });
+}
+
+export async function submitChat(
+  db: PrismaClient, matchId: string, author: Author, input: unknown,
+  { generate, publish }: { generate: Generate; publish: (event: ChatEvent) => void },
+) {
+  if (!await matchExists(db, matchId)) return { status: 404 };
+  const result = await moderateChat(input, generate);
+  if ("status" in result) return result;
+  const row = await db.chatMessage.create({ data: { matchId, authorId: author.id, text: result.text } });
+  const message = publicMessage(row, author);
+  try {
+    publish({ type: "chat", matchId, message });
+  } catch {
+    // A retry would duplicate the committed message. Reconnect reads history.
+    console.error("Chat broadcast unavailable");
+  }
+  return { message };
+}
+
+export async function readChat(db: PrismaClient, matchId: string) {
+  if (!await matchExists(db, matchId)) return null;
+  const rows = await db.chatMessage.findMany({
+    where: { matchId }, orderBy: [{ timestamp: "desc" }, { id: "desc" }], take: chatHistorySize,
+  });
+  if (!rows.length) return [];
+  const authors = await db.user.findMany({
+    where: { id: { in: [...new Set(rows.map((row) => row.authorId))] } },
+    select: { id: true, name: true },
+  });
+  const byId = new Map(authors.map((author) => [author.id, author]));
+  return rows.reverse().map((row) =>
+    publicMessage(row, byId.get(row.authorId) ?? { id: row.authorId, name: "Former fan" }));
 }
