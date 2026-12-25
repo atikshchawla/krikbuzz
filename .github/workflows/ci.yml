@@ -13,7 +13,13 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
     env:
+      REDIS_TEST_PORT: "6379"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v6
