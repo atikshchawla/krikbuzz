@@ -1,5 +1,7 @@
 # Fan chat
 
+[Desktop screenshot](images/chat-desktop.png) · [Mobile screenshot](images/chat-mobile.png)
+
 Open `/?panel=chat` on the gateway. Guests can read the latest 50 messages for
 the match, across game changes. Sending as a guest offers `/login?panel=chat`.
 Sign-in returns to the panel. It does not save or submit the draft.
