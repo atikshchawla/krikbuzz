@@ -1,0 +1,42 @@
+# Ask the match
+
+Sign in and open Ask. Select an example to edit it or type a question of up to
+280 characters. Try “Who is the top scorer?”, “How many extras in the first
+innings?” or “What is the run rate?”. The panel displays the delivery sequence
+used for the answer. Ask again to include later play.
+
+## What an answer covers
+
+The server reads the current game through a committed match sequence before
+calling the model. It reuses the scorecard built from that game's full delivery
+history. A delayed reply keeps its original sequence. Changing games clears
+the panel. The sequence counts attempted deliveries across games, including
+wides and no-balls.
+
+Top scorer covers both innings by default. The server counts bat runs only
+and names every tied leader. Score, run rate, wickets, extras and chase target
+default to the current innings. Specify the first or second innings to narrow
+the question. An innings with no deliveries returns a missing-data message.
+
+## API and limits
+
+Send an authenticated `POST /api/matches/:id/ask` with JSON
+`{"question":"Who is the top scorer?"}`. Browser sessions require a matching
+origin. API clients can use bearer authentication. A grounded response includes
+`answer` and `sourceSeq`. A refusal returns an explanatory `answer` without a
+sequence. Responses use `Cache-Control: no-store`.
+
+Ask accepts a limited English vocabulary and one statistic per question.
+Other matches, forecasts, arbitrary player lookups and instructions to bypass
+the data fall outside its scope. The classifier sees the question and a fixed
+instruction. Only a validated statistic and innings can select a calculation.
+The server supplies all names, numbers and answer text.
+
+When the provider is unavailable, the examples and a small set of standard
+phrases still work. The response flags `aiUnavailable`. Unsupported phrasing
+may be refused even for a statistic the scorecard contains.
+
+Run `bun run test:unit` for classification and scorecard fixtures. After
+`bun run db:generate`, run `bun run test:integration` for the authenticated
+handler and a delayed model reply during a concurrent delivery. These checks
+use test doubles and a disposable local replica.
