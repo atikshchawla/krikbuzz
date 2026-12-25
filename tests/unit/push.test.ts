@@ -42,3 +42,54 @@ test("writes require a matching origin and a bounded JSON subscription", async (
     }
   }
 });
+
+import type { PrismaClient } from "@prisma/client";
+import type { BallEvent } from "@/lib/contracts";
+import { dispatchWicket } from "@/lib/server/wicket-delivery";
+
+test("only fresh wickets send once per device, with encrypted requests and no redirects", async () => {
+  const claims = new Set<string>();
+  const deleted: string[] = [];
+  const sent: string[] = [];
+  const now = new Date();
+  const rows = ["ok", "gone", "busy", "bad"].map((id) => ({
+    id, endpoint: id === "bad" ? "https://localhost/" : endpoint + id, p256dh, auth,
+  }));
+  const db = {
+    pushSubscription: {
+      findMany: async ({ where }: { where: object }) => {
+        expect(where).toMatchObject({ matchId: "demo", wickets: true, subscribedAt: { lte: now } });
+        return rows;
+      },
+      deleteMany: async ({ where }: { where: { id: string } }) => deleted.push(where.id),
+    },
+    pushDelivery: {
+      create: async ({ data }: { data: { subscriptionId: string } }) => {
+        expect(data).toMatchObject({ matchId: "demo", seq: 7 });
+        if (claims.has(data.subscriptionId)) throw Object.assign(new Error(), { code: "P2002" });
+        claims.add(data.subscriptionId);
+        return { id: data.subscriptionId };
+      },
+      update: async ({ where }: { where: { id: string } }) => sent.push(where.id),
+    },
+  } as unknown as PrismaClient;
+  const ball = { matchId: "demo", timestamp: now.toISOString(), seq: 7,
+    wicket: { player: "Ali", kind: "caught" }, score: { runs: 42, wickets: 2 } } as BallEvent;
+  const calls: RequestInit[] = [];
+  const send = async (url: string, init: RequestInit) => {
+    calls.push(init);
+    return new Response(null, { status: url.endsWith("gone") ? 410 : url.endsWith("busy") ? 503 : 201 });
+  };
+  const config = { publicKey: p256dh, privateKey: pair.getPrivateKey().toString("base64url"),
+    subject: "https://krikbuzz.example" };
+  await dispatchWicket(db, { ...ball, wicket: null }, config, send);
+  await dispatchWicket(db, { ...ball, timestamp: new Date(0).toISOString() }, config, send);
+  expect(calls).toHaveLength(0);
+  await Promise.all([dispatchWicket(db, ball, config, send), dispatchWicket(db, ball, config, send)]);
+  expect(calls).toHaveLength(3);
+  expect(calls[0].redirect).toBe("error");
+  expect(new Headers(calls[0].headers).get("content-encoding")).toBe("aes128gcm");
+  expect(Buffer.from(calls[0].body as Uint8Array).includes("Ali")).toBeFalse();
+  expect(deleted).toEqual(["gone"]);
+  expect(sent).toEqual(["ok"]);
+});

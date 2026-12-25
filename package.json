@@ -25,6 +25,7 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "web-push": "4.0.0",
     "ws": "8.23.4"
   },
   "devDependencies": {
@@ -33,6 +34,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "3.6.4",
     "@types/ws": "8.18.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
