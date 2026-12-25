@@ -1,8 +1,8 @@
 import { fork } from "node:child_process";
-import { once } from "node:events";
 import type { IncomingHttpHeaders, Server } from "node:http";
 import { Socket } from "node:net";
-import type { LiveQuery } from "../lib/contracts";
+import type { LiveEvent, LiveQuery } from "../lib/contracts";
+import { createFanout, type Batch, type Receipt } from "./fanout";
 import { createFeed, type FeedMessage, type FeedRequest } from "./feed";
 
 export type Upgrade = {
@@ -13,22 +13,72 @@ export type Upgrade = {
 };
 
 export function startHubs(server: Server) {
-  const hubs = [1, 2].map((id) => fork(new URL("./hub.mjs", import.meta.url), [String(id)], {
-    serialization: "advanced",
-  }));
-  const exited = Promise.all(hubs.map((hub) => once(hub, "exit")));
   const feed = createFeed();
-  const ready = Promise.all(hubs.map(async (hub) => {
-    const [status] = await Promise.race([once(hub, "message"), once(hub, "exit")]);
-    if (status !== "ready") throw new Error("Hub failed to start");
-    const send = (message: FeedMessage) => {
-      if (hub.connected) hub.send(message, (error) => {
-        if (error && hub.connected) hub.disconnect();
+  const fanout = createFanout();
+  let stopping = false;
+
+  function supervise(id: number) {
+    const ready = Promise.withResolvers<void>();
+    const exited = Promise.withResolvers<void>();
+    let current: ReturnType<typeof fork> | undefined;
+    let restart: NodeJS.Timeout | undefined;
+    let receipts = 0;
+    function launch() {
+      const hub = fork(new URL("./hub.mjs", import.meta.url),
+        [String(id), fanout.channel, String(fanout.serial)], { serialization: "advanced" });
+      function send(message: FeedMessage | Batch) {
+        if (hub.connected) hub.send(message, (error) => {
+          if (error && hub.connected) hub.disconnect();
+        });
+      }
+      const subscription = fanout.attach(send);
+      hub.on("message", (request: FeedRequest | Receipt | "ready") => {
+        if (request === "ready") {
+          current = hub;
+          ready.resolve();
+        } else if (request.type === "receipt") {
+          receipts++;
+          subscription.acknowledge(request.serial);
+        } else void feed.receive(send, request);
       });
+      hub.once("disconnect", () => {
+        current = undefined;
+        feed.disconnect(send);
+        subscription.detach();
+      });
+      function onExit() {
+        // A failed first boot must reject startup instead of leaving it pending.
+        ready.reject(new Error("Hub failed to start"));
+        if (stopping) exited.resolve();
+        else restart = setTimeout(() => {
+          restart = undefined;
+          child = launch();
+        }, 500);
+      }
+      hub.once("exit", onExit);
+      hub.on("error", () => {
+        if (hub.pid) hub.kill();
+        else {
+          subscription.detach();
+          onExit();
+        }
+      });
+      return hub;
+    }
+    let child = launch();
+    return {
+      ready: ready.promise, exited: exited.promise,
+      get current() { return current; },
+      get receipts() { return receipts; },
+      stop() {
+        if (restart) {
+          clearTimeout(restart);
+          exited.resolve();
+        } else if (child.connected) child.disconnect();
+      },
     };
-    hub.on("message", (request: FeedRequest) => void feed.receive(send, request));
-    hub.once("disconnect", () => feed.disconnect(send));
-  }));
+  }
+  const slots = [1, 2].map(supervise);
   let cursor = 0;
   server.on("upgrade", (request, socket, head) => {
     socket.on("error", () => socket.destroy());
@@ -44,7 +94,7 @@ export function startHubs(server: Server) {
       return socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     }
     const query = { matchId: matches[0], since: Number(cursors[0]) };
-    const available = hubs.filter((hub) => hub.connected);
+    const available = slots.flatMap(({ current }) => current?.connected ? [current] : []);
     if (!available.length) return socket.end("HTTP/1.1 503 Unavailable\r\n\r\n");
     const hub = available[cursor++ % available.length];
     const upgrade: Upgrade = { url, headers: request.headers, head, query };
@@ -53,12 +103,20 @@ export function startHubs(server: Server) {
     });
   });
   return {
-    ready,
-    exited,
-    publish: feed.publish,
+    ready: Promise.all(slots.map(slot => slot.ready)),
+    exited: Promise.all(slots.map(slot => slot.exited)),
+    channel: fanout.channel,
+    fallbacks: fanout.fallbacks,
+    receipts: () => slots.map(slot => slot.receipts),
+    pids: () => slots.map(slot => slot.current?.pid),
+    publish(event: LiveEvent) {
+      if (feed.watched(event.matchId)) fanout.publish(event);
+    },
     stop() {
+      stopping = true;
       feed.stop();
-      for (const hub of hubs) if (hub.connected) hub.disconnect();
+      fanout.stop();
+      for (const slot of slots) slot.stop();
     },
   };
 }

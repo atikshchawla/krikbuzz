@@ -56,6 +56,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   async function shutdown() {
     detach();
     hubs.stop();
+    console.log(JSON.stringify({ boot, redisReceipts: hubs.receipts(), ipcCopies: hubs.fallbacks() }));
     const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     const deadline = setTimeout(() => {
       server.closeAllConnections();
@@ -92,7 +93,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
       hubs.publish(ball);
       const writeMs = committed - Date.parse(ball.timestamp);
       const enqueueMs = Date.now() - committed;
-      // Log only slow ticks, after handing the committed ball to both hubs.
+      // Log only slow ticks, after enqueueing the committed ball for fanout.
       if (writeMs + enqueueMs >= 500) {
         console.warn(JSON.stringify({ slowDelivery: { boot, seq: ball.seq, writeMs, enqueueMs } }));
       }
@@ -119,7 +120,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
     });
     server.listen(port, host);
     await once(server, "listening");
-    void Promise.race([exited, hubs.exited]).then(() => {
+    void exited.then(() => {
       if (!stopping) {
         process.exitCode = 1;
         void stop();

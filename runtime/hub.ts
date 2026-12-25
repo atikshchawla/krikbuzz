@@ -2,6 +2,7 @@ import { IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { WebSocket, WebSocketServer } from "ws";
 import type { FeedMessage, FeedRequest } from "./feed";
+import { subscribe, type Batch, type Receipt } from "./fanout";
 import type { Upgrade } from "./upgrades";
 
 const hub = new WebSocketServer({ noServer: true, maxPayload: 4096 });
@@ -9,7 +10,7 @@ const id = process.argv[2];
 hub.on("headers", (headers) => headers.push("X-Runtime-Hub: " + id));
 console.log(JSON.stringify({ hub: id, pid: process.pid, rss: process.memoryUsage.rss() }));
 
-function request(message: FeedRequest) {
+function request(message: FeedRequest | Receipt) {
   if (process.connected) process.send?.(message, (error: Error | null) => {
     // The gateway can close IPC concurrently with a viewer leaving.
     if (error && process.connected) process.disconnect();
@@ -100,7 +101,25 @@ function handleUpgrade(
   });
 }
 
-process.on("message", (message: Upgrade | FeedMessage, socket?: Socket) => {
+// Redis and IPC may race. Sequence batches separately from durable ball cursors.
+let applied = Number(process.argv[4]);
+const waiting = new Map<number, Batch>();
+function accept(batch: Batch) {
+  if (batch.serial <= applied) return;
+  waiting.set(batch.serial, batch);
+  while (waiting.has(applied + 1)) {
+    const next = waiting.get(++applied)!;
+    waiting.delete(applied);
+    for (const event of next.events) rooms.get(event.matchId)?.receive(event);
+  }
+}
+const unsubscribe = subscribe(process.argv[3], (batch) => {
+  request({ type: "receipt", serial: batch.serial });
+  accept(batch);
+});
+
+process.on("message", (message: Upgrade | FeedMessage | Batch, socket?: Socket) => {
+  if ("type" in message && message.type === "batch") return accept(message);
   if ("type" in message) return rooms.get(message.matchId)?.receive(message);
   if (!socket) return;
   const request = new IncomingMessage(socket);
@@ -110,6 +129,7 @@ process.on("message", (message: Upgrade | FeedMessage, socket?: Socket) => {
   handleUpgrade(request, socket, message.head, message.query);
 });
 process.on("disconnect", () => {
+  unsubscribe();
   for (const client of hub.clients) client.terminate();
 });
 process.send?.("ready");

@@ -80,9 +80,7 @@ export function createFeed() {
 
   return {
     receive,
-    publish(event: LiveEvent) {
-      for (const send of readers.get(event.matchId) ?? []) send(event);
-    },
+    watched: (matchId: string) => readers.has(matchId),
     stop: () => clearInterval(timer),
     disconnect(send: Send) {
       for (const id of readers.keys()) leave(send, id);
