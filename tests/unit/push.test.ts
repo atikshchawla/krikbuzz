@@ -1,9 +1,16 @@
 import { expect, test } from "bun:test";
 import { createECDH, randomBytes } from "node:crypto";
 import { parseSubscription, vapidDetails } from "@/lib/server/push";
+import { PUT, DELETE } from "@/app/api/push/route";
+import type { PrismaClient } from "@prisma/client";
+import type { BallEvent } from "@/lib/contracts";
+import { dispatchWicket } from "@/lib/server/wicket-delivery";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 const pair = createECDH("prime256v1");
 const p256dh = pair.generateKeys().toString("base64url");
+const privateKey = Buffer.from(pair.getPrivateKey("hex").padStart(64, "0"), "hex").toString("base64url");
 const auth = randomBytes(16).toString("base64url");
 const endpoint = "https://fcm.googleapis.com/fcm/send/token";
 const subscription = { endpoint, keys: { p256dh, auth } };
@@ -20,14 +27,13 @@ test("accepts only canonical provider URLs and usable Web Push keys", () => {
 });
 
 test("requires paired VAPID keys and the public HTTPS origin", () => {
-  const env = { VAPID_PUBLIC_KEY: p256dh, VAPID_PRIVATE_KEY: pair.getPrivateKey().toString("base64url"),
+  const env = { VAPID_PUBLIC_KEY: p256dh, VAPID_PRIVATE_KEY: privateKey,
     RENDER_EXTERNAL_URL: "https://krikbuzz.example" };
   expect(vapidDetails(env)?.subject).toBe(env.RENDER_EXTERNAL_URL);
   expect(vapidDetails({ ...env, RENDER_EXTERNAL_URL: "http://localhost" })).toBeUndefined();
   expect(vapidDetails({ ...env, VAPID_PRIVATE_KEY: auth })).toBeUndefined();
 });
 
-import { PUT, DELETE } from "@/app/api/push/route";
 
 test("writes require a matching origin and a bounded JSON subscription", async () => {
   for (const method of [PUT, DELETE]) {
@@ -43,9 +49,6 @@ test("writes require a matching origin and a bounded JSON subscription", async (
   }
 });
 
-import type { PrismaClient } from "@prisma/client";
-import type { BallEvent } from "@/lib/contracts";
-import { dispatchWicket } from "@/lib/server/wicket-delivery";
 
 test("only fresh wickets send once per device, with encrypted requests and no redirects", async () => {
   const claims = new Set<string>();
@@ -80,7 +83,7 @@ test("only fresh wickets send once per device, with encrypted requests and no re
     calls.push(init);
     return new Response(null, { status: url.endsWith("gone") ? 410 : url.endsWith("busy") ? 503 : 201 });
   };
-  const config = { publicKey: p256dh, privateKey: pair.getPrivateKey().toString("base64url"),
+  const config = { publicKey: p256dh, privateKey,
     subject: "https://krikbuzz.example" };
   await dispatchWicket(db, { ...ball, wicket: null }, config, send);
   await dispatchWicket(db, { ...ball, timestamp: new Date(0).toISOString() }, config, send);
@@ -94,8 +97,6 @@ test("only fresh wickets send once per device, with encrypted requests and no re
   expect(sent).toEqual(["ok"]);
 });
 
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 
 test("worker shows a fresh wicket with a stable tag and opens only the match", async () => {
   const handlers: Record<string, (event: object) => void> = {};
