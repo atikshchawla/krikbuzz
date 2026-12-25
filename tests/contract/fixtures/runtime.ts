@@ -5,7 +5,7 @@ import { publishAuxiliary } from "../../../lib/server/auxiliary";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { startCommentary } from "../../../lib/server/commentary";
-import { startSettlement } from "../../../lib/server/settlement";
+import { startRankedSettlement } from "../../../lib/server/leaderboard";
 
 let owners = 0;
 const runtime = await startRuntime({
@@ -27,7 +27,7 @@ const runtime = await startRuntime({
     };
   },
 });
-const stopSettlement = startSettlement(getDb());
+const stopSettlement = startRankedSettlement(getDb(), publishAuxiliary);
 if (owners !== 1) throw new Error("Expected one owner at startup");
 console.log(`http://127.0.0.1:${runtime.port}`);
 createInterface({ input: process.stdin }).on("line", (line) => {

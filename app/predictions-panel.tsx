@@ -10,6 +10,7 @@ type Picks = {
   target: PredictionTarget | null;
   bucket: PredictionBucket | null;
   signedIn: boolean;
+  standing: { rank: number; points: number } | null;
   recent: (PredictionTarget & {
     bucket: PredictionBucket;
     runs: number;
@@ -136,6 +137,13 @@ function OpenOver({ url, gameId, completed }: { url: string; gameId: string; com
       <p className="mt-4 text-sm leading-6 text-[#49665f]">
         Picks close on the first delivery, even a wide or no-ball. Earn 10 points for the right range, 3 for a neighbouring range and 0 otherwise.
       </p>
+      {picks.signedIn && (
+        <Link href="/?panel=leaderboard"
+          className="mt-4 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl bg-[#e9f7ef] px-4 py-3 text-sm font-bold text-[#07594c] tabular-nums">
+          <span>{picks.standing ? `Rank #${picks.standing.rank} · ${picks.standing.points} points` : "Unranked · 0 points"}</span>
+          <span className="underline underline-offset-4">View leaderboard</span>
+        </Link>
+      )}
       {recent.length > 0 && (
         <div className="mt-6 border-t border-[#e2ebe7] pt-4">
           <h3 className="font-bold">Your recent picks</h3>

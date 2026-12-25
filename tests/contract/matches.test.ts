@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { PrismaClient } from "@prisma/client";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
-import type { AuthResponse } from "@/lib/contracts";
+import type { AuthResponse, LiveEvent } from "@/lib/contracts";
+import { startRankedSettlement } from "@/lib/server/leaderboard";
 import { seedMatch } from "@/lib/server/db/match";
 import { deliver } from "@/lib/server/simulator";
 import { productionServer } from "./server";
@@ -64,6 +65,37 @@ test("public matches and the guest home reflect the latest committed score witho
   expect(scorecard).toContain("<table");
   expect(scorecard).toContain("Yet to bat");
 });
+
+test("the leaderboard panel opens directly for guests", async () => {
+  const html = await (await fetch(url("/?panel=leaderboard"))).text();
+  const links = Array.from(html.matchAll(/href="\?panel=(\w+)"/g), (match) => match[1]);
+  expect(links.slice(0, 6)).toEqual(["feed", "scorecard", "predictions", "leaderboard", "chat", "ask"]);
+  expect(html.includes("Loading standings")).toBe(true);
+});
+
+test("guests see final standings until the first ball of the next game", async () => {
+  const id = "rankings";
+  await seedMatch(db, id);
+  const board = () => fetch(url("/api/matches/rankings/leaderboard"));
+  const initial = await board();
+  expect(initial.status).toBe(200);
+  expect(initial.headers.get("cache-control")).toContain("no-store");
+  const { currentGameId: gameId } = await db.match.findUniqueOrThrow({ where: { id } });
+  expect(await initial.json()).toEqual({ gameId, standings: [] });
+
+  const fan = await db.user.create({ data: { name: "Ari", email: "ari@example.test" } });
+  const row = { userId: fan.id, points: 10 };
+  await db.standing.create({ data: { gameId, ...row } });
+  for (let i = 0; i < 10; i++) await deliver(db, id, "writer", { dismissal: "bowled" });
+  await deliver(db, id, "writer", { batRuns: 1 });
+  expect(await (await board()).json()).toEqual({
+    gameId, standings: [{ ...row, name: "Ari", rank: 1 }],
+  });
+  const next = await deliver(db, id, "writer", {});
+  expect(next!.gameId).not.toBe(gameId);
+  expect(await (await board()).json()).toEqual({ gameId: next!.gameId, standings: [] });
+  expect((await fetch(url("/api/matches/missing/leaderboard"))).status).toBe(404);
+}, 15_000);
 
 test("the match header follows the browser session and keeps the scorecard selected", async () => {
   const page = url("/?panel=scorecard");
@@ -208,6 +240,25 @@ test("predictions require a fan, validate the advertised target and keep saved p
   expect((await post({ ...target, over: 2, bucket: "11+" }, {
     cookie, origin: endpoint.origin,
   })).status).toBe(201);
+  for (let i = 0; i < 6; i++) await deliver(db, "picks", "sim", {});
+  const published = Promise.withResolvers<LiveEvent>();
+  const stop = startRankedSettlement(db, (event) => {
+    if (event.matchId === "picks") published.resolve(event);
+  });
+  try {
+    const event = await published.promise;
+    const board = await (await fetch(url("/api/matches/picks/leaderboard"))).json();
+    expect(event).toEqual({ type: "leaderboard", matchId: "picks", ...board });
+    expect(board).toMatchObject({
+      gameId: target.gameId, standings: [{ name: "Fan", points: 10, rank: 1 }],
+    });
+    expect(await (await fetch(endpoint, { headers: bearer })).json()).toMatchObject({
+      standing: { points: 10, rank: 1 },
+    });
+    expect(await (await fetch(endpoint)).json()).toMatchObject({ standing: null });
+  } finally {
+    await stop();
+  }
 }, 15_000);
 
 test("Ask protects the route, answers through the stored sequence and refuses forecasts", async () => {

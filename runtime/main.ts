@@ -1,6 +1,6 @@
 import { readConfig } from "../lib/server/config";
 import { getDb } from "../lib/server/db/client";
-import { startSettlement } from "../lib/server/settlement";
+import { startRankedSettlement } from "../lib/server/leaderboard";
 import { startSimulator } from "../lib/server/simulator";
 import { startRuntime } from "./start";
 import { startCommentary } from "../lib/server/commentary";
@@ -19,7 +19,7 @@ const runtime = await startRuntime({
     return async () => { await Promise.all([stop(), stopCommentary?.()]); };
   } : undefined,
 });
-const stopSettlement = DATABASE_URL ? startSettlement(getDb()) : undefined;
+const stopSettlement = DATABASE_URL ? startRankedSettlement(getDb(), publishAuxiliary) : undefined;
 console.log(JSON.stringify({ port: runtime.port, gatewayRss: process.memoryUsage.rss() }));
 
 for (const signal of ["SIGTERM", "SIGINT"]) {
