@@ -43,9 +43,10 @@ afterAll(async () => {
 
 async function withRuntime(
   check: (origin: string, publish: (events: unknown[]) => void) => Promise<void>, slowModel = false,
+  extra: Record<string, string> = {},
 ) {
   const server = spawn("node", ["build/test/runtime.mjs"], {
-    env: { ...process.env, ...env, TEST_SLOW_MODEL: slowModel ? "1" : "" },
+    env: { ...process.env, ...env, ...extra, TEST_SLOW_MODEL: slowModel ? "1" : "" },
     stdio: ["pipe", "pipe", "inherit"],
     windowsHide: true,
   });
@@ -63,6 +64,59 @@ async function withRuntime(
     expect(await exited).toBe(0);
   }
 }
+
+test.skipIf(!process.env.REDIS_TEST_PORT)("chat publishes only approved writes to both hubs", async () => {
+  await seedMatch(db, "chat");
+  await deliver(db, "chat", "test", {});
+  await withRuntime(async (origin) => {
+    const url = origin + "/api/matches/chat/chat";
+    expect((await fetch(url, { method: "POST" })).status).toBe(401);
+    const signup = await fetch(origin + "/api/auth/signup", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: crypto.randomUUID() + "@example.test", password: crypto.randomUUID(), name: "Sam" }),
+    });
+    const { token, user } = await signup.json() as AuthResponse;
+    const send = (text: string) => fetch(url, {
+      method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    const viewers = [1, 2].map(() => {
+      const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=chat&since=0");
+      const ready = Promise.withResolvers<void>();
+      const events: unknown[] = [];
+      ws.onmessage = ({ data }) => {
+        const event = JSON.parse(data);
+        if (event.type === "ball") ready.resolve();
+        else events.push(event);
+      };
+      return { ws, ready, events };
+    });
+    try {
+      await Promise.all(viewers.map((v) => v.ready.promise));
+      expect((await send("idiot")).status).toBe(422);
+      expect((await send("flagged")).status).toBe(422);
+      const outage = await send("timeout");
+      expect(outage.status).toBe(503);
+      expect(outage.headers.get("retry-after")).toBeTruthy();
+      expect((await send("  ")).status).toBe(400);
+      const sent = await send(" Nice catch! ");
+      expect(sent.status).toBe(201);
+      const { message } = await sent.json();
+      expect(message.author).toEqual({ id: user.id, name: "Sam" });
+      expect(message.text).toBe("Nice catch!");
+      expect((await send("sixth")).status).toBe(429);
+      expect(await (await fetch(url)).json()).toEqual({ messages: [message] });
+      await Bun.sleep(250);
+      for (const v of viewers) expect(v.events).toEqual([{ type: "chat", matchId: "chat", message }]);
+    } finally {
+      for (const v of viewers) v.ws.close();
+    }
+  }, false, {
+    NODE_OPTIONS: "--import=./tests/contract/fixtures/chat-provider.mjs",
+    REDIS_URL: "redis://127.0.0.1:" + Number(process.env.REDIS_TEST_PORT),
+    CLOUDFLARE_ACCOUNT_ID: "fixture", CLOUDFLARE_API_TOKEN: "fixture",
+  });
+}, 30_000);
 
 test("both hubs deliver auxiliary events without moving the replay cursor", async () => {
   const matchId = "aux";
