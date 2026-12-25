@@ -21,7 +21,7 @@ test("a delayed chase survives rollover, retries invalid output and publishes on
   const tick = () => runSummary(db, event => events.push(event), async ({ purpose }) => {
     expect(purpose).toBe("summary");
     calls++;
-    return calls === 1 ? '["score:a","length:a","999 runs"]' : '["score:a","length:b","result:a"]';
+    return calls === 1 ? '1,2,999 runs' : '1,2,3';
   }, () => now);
   await tick();
   expect(events).toEqual([]);
@@ -55,10 +55,10 @@ test("a late model response cannot publish after another worker reclaimed the le
   }, () => now);
   await started.promise;
   now += 31_000;
-  await runSummary(db, publish, async () => '["score:a","wicket:b","result:b"]', () => now);
-  blocked.resolve('["score:b","length:b","result:a"]');
+  await runSummary(db, publish, async () => '1,5,3', () => now);
+  blocked.resolve('1,2,3');
   await old;
   expect(events).toHaveLength(1);
-  expect(events[0].highlights).toEqual(["Final score: 0/10.", "Over 1 brought the first wicket.", "Target set: 1."]);
+  expect(events[0].highlights).toEqual(["Final score: 0/10.", "The first wicket fell in over 1.", "Target set: 1."]);
   expect((await readSummaries(db, id))?.summaries).toEqual(events);
 }, 20000);

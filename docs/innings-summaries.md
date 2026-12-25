@@ -12,8 +12,9 @@ scores supply final figures, legal balls, target and result. Differences
 between successive scores include extras in the best over. The earliest
 over wins ties. The first wicket comes from a recorded dismissal.
 
-Workers AI chooses three distinct topics and a wording for each by key.
-Only server-generated phrases can be displayed. Short innings offer score,
+Workers AI receives short numbered facts and selects three distinct IDs.
+The server maps those IDs to verified phrases and evidence. Model prose,
+duplicate IDs and out-of-range IDs are rejected. Short innings offer score,
 legal balls and result even if a wide ends the chase before a legal ball.
 Each stored highlight cites its supporting ball sequences. Summary also
 records the configured model and creation time.
