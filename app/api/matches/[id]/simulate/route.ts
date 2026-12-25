@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { notifyWicket } from "@/lib/server/wicket-delivery";
 import { requireAdmin } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db/client";
 import { deliver } from "@/lib/server/simulator";
@@ -15,7 +17,10 @@ export async function POST(request: Request, context: RouteContext<"/api/matches
   try {
     const db = getDb();
     const ball = await deliver(db, id, owner);
-    if (ball) return Response.json(ball, { headers });
+    if (ball) {
+      if (ball.wicket) after(() => notifyWicket(db, ball));
+      return Response.json(ball, { headers });
+    }
     const match = await db.match.findUnique({ where: { id }, select: { id: true } });
     if (!match) return Response.json({ error: "Match not found" }, { status: 404, headers });
     return Response.json({ error: "Simulator busy" }, { status: 409, headers });

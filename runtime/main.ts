@@ -1,3 +1,4 @@
+import { notifyWicket } from "../lib/server/wicket-delivery";
 import { readConfig } from "../lib/server/config";
 import { getDb } from "../lib/server/db/client";
 import { startRankedSettlement } from "../lib/server/leaderboard";
@@ -15,7 +16,13 @@ const runtime = await startRuntime({
   port: PORT,
   startSimulator: DATABASE_URL ? async (onBall) => {
     const db = getDb();
-    const stop = await startSimulator({ db, owner, onBall });
+    const stop = await startSimulator({
+      db, owner,
+      onBall(ball) {
+        onBall(ball);
+        void notifyWicket(db, ball);
+      },
+    });
     const stopCommentary = CLOUDFLARE_ACCOUNT_ID ? startCommentary(db, publishAuxiliary) : undefined;
     const stopSummaries = CLOUDFLARE_ACCOUNT_ID ? startSummaries(db, publishAuxiliary) : undefined;
     return async () => { await Promise.all([stop(), stopCommentary?.(), stopSummaries?.()]); };
