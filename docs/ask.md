@@ -40,3 +40,13 @@ Run `bun run test:unit` for classification and scorecard fixtures. After
 `bun run db:generate`, run `bun run test:integration` for the authenticated
 handler and a delayed model reply during a concurrent delivery. These checks
 use test doubles and a disposable local replica.
+
+The shared adapter uses `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
+as described in [ball commentary](ball-commentary.md). The Ask prompt is
+bounded by the question limit and fixed instruction. Each classification
+requests 64 output tokens within the adapter's 512-token ceiling.
+
+The [mobile](images/ask-mobile.png) and [desktop](images/ask-desktop.png)
+captures use a local production server without cloud credentials or a live
+WebSocket gateway. A four off a no-ball gives the team five runs and the
+batter four. The fallback answer shows that distinction at sequence 1.

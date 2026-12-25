@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { handleAsk } from "@/lib/server/ask-handler";
+import { createGenerator } from "@/lib/server/ai";
 import { newSession } from "@/lib/server/auth";
 import { seedMatch } from "@/lib/server/db/match";
 import { deliver } from "@/lib/server/simulator";
@@ -29,10 +30,11 @@ test("a delivery committed while Ask waits for the model cannot change its evide
   await seedMatch(db, id);
   await deliver(db, id, "ask", { batRuns: 2 });
   const request = await fan();
-  const response = await handleAsk(request('{"question":"Who scored the most runs?"}'), id, async () => {
+  const generate = createGenerator(db, { account: "fixture", token: "fixture" }, async () => {
     await deliver(db, id, "ask", { batRuns: 6 });
-    return '{"stat":"topScorer","innings":null}';
+    return Response.json({ success: true, result: { response: '{"stat":"topScorer","innings":null}' } });
   });
+  const response = await handleAsk(request('{"question":"Who scored the most runs?"}'), id, generate);
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(await response.json()).toEqual({ answer: "Ari Shah leads with 2 runs.", sourceSeq: 1 });

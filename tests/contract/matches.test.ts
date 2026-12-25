@@ -7,6 +7,7 @@ import { deliver } from "@/lib/server/simulator";
 import { productionServer } from "./server";
 
 const env: Record<string, string> = {
+  CLOUDFLARE_ACCOUNT_ID: "", CLOUDFLARE_API_TOKEN: "",
   SESSION_SECRET: crypto.randomUUID(),
   KRIKBUZZ_SIMULATOR_OWNER: crypto.randomUUID(),
 };
@@ -182,4 +183,31 @@ test("predictions require a fan, validate the advertised target and keep saved p
   expect((await post({ ...target, over: 2, bucket: "11+" }, {
     cookie, origin: endpoint.origin,
   })).status).toBe(201);
+}, 15_000);
+
+test("Ask protects the route, answers through the stored sequence and refuses forecasts", async () => {
+  await seedMatch(db, "ask");
+  await deliver(db, "ask", "contract", { batRuns: 4, noBalls: 1 });
+  const signup = await fetch(url("/api/auth/signup"), {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Test fan", email: crypto.randomUUID() + "@example.test", password: crypto.randomUUID(),
+    }),
+  });
+  const { token } = await signup.json() as AuthResponse;
+  const ask = (question: string, headers: Record<string, string> = {}) =>
+    fetch(url("/api/matches/ask/ask"), {
+      method: "POST", headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ question }),
+    });
+  expect((await ask("Score?")).status).toBe(401);
+  const bearer = { authorization: "Bearer " + token };
+  const response = await ask("Who is the top scorer?", bearer);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({
+    answer: "Ari Shah leads with 4 runs.", sourceSeq: 1, aiUnavailable: true,
+  });
+  expect(await (await ask("Who will win?", bearer)).json()).toEqual({
+    answer: "I can only answer questions about recorded play in this game.",
+  });
 }, 15_000);

@@ -2,9 +2,7 @@ import type { AskResponse, Innings } from "@/lib/contracts";
 import { scoreMetrics } from "@/lib/t20";
 import type { Feed } from "@/lib/live-feed";
 
-export type Generate = (request: {
-  purpose: "ask"; system: string; prompt: string; maxTokens: number;
-}) => Promise<string>;
+export type Generate = typeof import("./ai").generateText;
 
 const refusal = "I can only answer questions about recorded play in this game.";
 
