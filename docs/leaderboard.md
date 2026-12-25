@@ -37,6 +37,11 @@ successful broadcast, reconnect or panel visit.
 
 ## Verification
 
+The [mobile](images/leaderboard-mobile.png) and [desktop](images/leaderboard-desktop.png)
+captures show a local test fan after an over earned three points. The
+other five rows are fixtures. The open panel changed from unranked to
+fifth place without navigation, matching the predictions response.
+
 After the [local database setup](storage.md), run `bun run test:unit` for
 personal and guest rendering and `bun run test:integration` for ties, game
 isolation and late settlement callbacks. Run `bun run build` followed by
