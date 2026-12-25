@@ -27,6 +27,14 @@ The publisher serializes reads to preserve update order and skips games
 that are no longer current. Shutdown drains pending reads after the worker
 stops. A failed broadcast does not rerun scoring.
 
+Both hubs forward the same public `leaderboard` event with `matchId`,
+`gameId` and `standings`. These messages never advance the ball cursor.
+The panel reads a fresh snapshot on mount and socket open. It ignores
+events from other games and discards a pending HTTP result if a live
+update arrived during that request. While reconnecting, the panel keeps
+the last known scores visible. A lost update is repaired on the next
+successful broadcast, reconnect or panel visit.
+
 ## Verification
 
 After the [local database setup](storage.md), run `bun run test:unit` for
@@ -35,3 +43,5 @@ isolation and late settlement callbacks. Run `bun run build` followed by
 `bun run test:contract` for public routing and the game transition.
 The feature uses the existing Standing index and session endpoint.
 No new environment variables or migration are required.
+Roll back the gateway and web build together to the previous release.
+The existing settlement worker can continue updating stored standings.

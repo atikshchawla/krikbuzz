@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAuxiliary } from "./use-auxiliary";
 import type { LeaderboardResponse } from "@/lib/contracts";
 import type { PanelProps } from "./match-centre";
 
@@ -14,22 +15,31 @@ function GameStandings({ matchId, gameId, status }: { matchId: string; gameId: s
   const [userId, setUserId] = useState<string | null>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
+  const updates = useRef(0);
+
+  useAuxiliary(matchId, "leaderboard", (event) => {
+    if (event.gameId !== gameId) return;
+    updates.current++;
+    setRows(event.standings);
+    setFailed(false);
+  }, () => setRevision((value) => value + 1));
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    const before = updates.current;
     async function load() {
       const response = await fetch("/api/matches/" + encodeURIComponent(matchId) + "/leaderboard", {
         cache: "no-store", signal,
       });
       if (!response.ok) throw new Error();
       const board: LeaderboardResponse = await response.json();
-      if (signal.aborted || board.gameId !== gameId) return;
+      if (signal.aborted || board.gameId !== gameId || updates.current !== before) return;
       setRows(board.standings);
       setFailed(false);
     }
     void load().catch(() => {
-      if (!signal.aborted) setFailed(true);
+      if (!signal.aborted && updates.current === before) setFailed(true);
     });
     void fetch("/api/auth/session", { cache: "no-store", signal })
       .then(async (response) => response.ok ? (await response.json()).user.id : null)

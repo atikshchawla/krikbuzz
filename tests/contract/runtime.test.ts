@@ -102,6 +102,42 @@ test("both hubs deliver auxiliary events without moving the replay cursor", asyn
   });
 }, 20_000);
 
+test("both hubs receive the same settled standings as the guest endpoint", async () => {
+  const matchId = "ranked";
+  await seedMatch(db, matchId);
+  const fan = await db.user.create({ data: { name: "Dev", email: "dev@example.test" } });
+  await submitPrediction(db, matchId, fan.id, { innings: 1, over: 1, bucket: "0-5" });
+  const first = await deliver(db, matchId, "writer", {});
+  await withRuntime(async (origin) => {
+    const viewers = [1, 2].map(() => {
+      const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=ranked&since=0");
+      const ready = Promise.withResolvers<void>();
+      const update = Promise.withResolvers<unknown>();
+      ws.onmessage = ({ data }) => {
+        const event = JSON.parse(data);
+        if (event.type === "ball") ready.resolve();
+        if (event.type === "leaderboard") update.resolve(event);
+      };
+      return { ws, ready, update };
+    });
+    try {
+      await Promise.all(viewers.map((v) => v.ready.promise));
+      for (let i = 1; i < 6; i++) await deliver(db, matchId, "writer", {});
+      const updates = await Promise.race([
+        Promise.all(viewers.map((v) => v.update.promise)), Bun.sleep(5000).then(() => []),
+      ]);
+      const board = await (await fetch(origin + "/api/matches/ranked/leaderboard")).json();
+      expect(board).toEqual({
+        gameId: first!.gameId, standings: [{ userId: fan.id, name: "Dev", points: 10, rank: 1 }],
+      });
+      const event = { type: "leaderboard", matchId, ...board };
+      expect(updates).toEqual([event, event]);
+    } finally {
+      for (const viewer of viewers) viewer.ws.close();
+    }
+  });
+}, 25_000);
+
 function upgrade(origin: string, path: string) {
   return new Promise<void>((resolve, reject) => {
     const ws = new WebSocket(origin.replace("http:", "ws:") + path);
@@ -217,7 +253,9 @@ test("50 viewers keep up during settlement and slow commentary, replay five ball
     try {
       await new Promise<void>((resolve, reject) => {
         ws.onmessage = ({ data }) => {
-          received.push(JSON.parse(data));
+          const event = JSON.parse(data);
+          if (event.type !== "ball") return;
+          received.push(event);
           if (received.length === 2) resolve();
         };
         ws.onclose = () => reject(new Error("Stream stopped after restart"));
