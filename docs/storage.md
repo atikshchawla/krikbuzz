@@ -72,9 +72,9 @@ Atlas latency.
   ball, which creates that game and preserves the match cursor.
 - Publish only the returned event after commit. A null result means the lease
   or cursor changed. Reload before trying again. The writer retries transaction
-  conflicts up to three total attempts. Commentary and innings summary jobs
-  reference the triggering ball ID. Future predictions must conditionally
-  write the same open over document as the delivery writer.
+  conflicts up to three total attempts. Commentary, settlement and innings
+  summary jobs reference the triggering ball ID. [Over predictions](over-predictions.md)
+  conditionally write the same open over document as the delivery writer.
 - The writer uses MongoDB update commands inside the Prisma transaction.
   An ordinary ball takes six database commands including commit. The over
   update and next target upsert share one command. Both must match or insert

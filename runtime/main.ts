@@ -1,5 +1,6 @@
 import { readConfig } from "../lib/server/config";
 import { getDb } from "../lib/server/db/client";
+import { startSettlement } from "../lib/server/settlement";
 import { startSimulator } from "../lib/server/simulator";
 import { startRuntime } from "./start";
 import { startCommentary } from "../lib/server/commentary";
@@ -18,11 +19,12 @@ const runtime = await startRuntime({
     return async () => { await Promise.all([stop(), stopCommentary?.()]); };
   } : undefined,
 });
+const stopSettlement = DATABASE_URL ? startSettlement(getDb()) : undefined;
 console.log(JSON.stringify({ port: runtime.port, gatewayRss: process.memoryUsage.rss() }));
 
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {
-    void runtime.stop().catch(() => {
+    void Promise.all([runtime.stop(), stopSettlement?.()]).catch(() => {
       console.error("Runtime shutdown failed");
       process.exitCode = 1;
     });
