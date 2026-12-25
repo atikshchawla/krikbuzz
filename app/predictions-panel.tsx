@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { PredictionBucket, PredictionTarget } from "@/lib/contracts";
-import type { Feed } from "@/lib/live-feed";
 import { buckets, predictionWindow } from "@/lib/predictions";
+import type { PanelProps } from "./match-centre";
 
 type Picks = {
   target: PredictionTarget | null;
@@ -156,7 +156,7 @@ function OpenOver({ url, gameId, completed }: { url: string; gameId: string; com
   );
 }
 
-export function PredictionsPanel({ feed, status }: { feed: Feed; status: string }) {
+export function PredictionsPanel({ feed, status }: PanelProps) {
   const { matchId, gameId, innings, balls, score } = feed;
   const over = balls[0]?.over ?? 0;
   const windowKey = predictionWindow({ gameId, innings, over, ...score });

@@ -64,6 +64,16 @@ test("public matches and the guest home reflect the latest committed score witho
   expect(scorecard).toContain("Yet to bat");
 });
 
+test("the predictions link opens the panel and keeps picks unavailable until connected", async () => {
+  const home = await (await fetch(url("/"))).text();
+  expect(home.includes('href="?panel=predictions"')).toBe(true);
+  const panel = await (await fetch(url("/?panel=predictions"))).text();
+  expect(panel).toContain('href="?panel=predictions" aria-current="page"');
+  expect(panel).toContain("Predict the next over");
+  expect(panel).toContain("Waiting for the live score");
+  expect(panel).not.toContain("Lock my pick");
+});
+
 test("history returns every attempt after a single safe cursor in sequence order", async () => {
   await seedMatch(db, "replay");
   const a = await deliver(db, "replay", "contract", { wides: 1 });
