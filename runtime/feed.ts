@@ -1,13 +1,13 @@
 import { getDb } from "../lib/server/db/client";
 import { readBalls } from "../lib/server/db/match";
-import type { BallEvent, LiveQuery } from "../lib/contracts";
+import type { BallEvent, LiveEvent, LiveQuery } from "../lib/contracts";
 
 export type FeedRequest =
   | { type: "watch" | "leave"; matchId: string }
   | ({ type: "read"; through: number } & LiveQuery);
 
 export type FeedMessage =
-  | BallEvent
+  | LiveEvent
   | { type: "head"; matchId: string; seq: number }
   | { type: "page"; matchId: string; balls: BallEvent[] }
   | { type: "unavailable"; matchId: string };
@@ -80,8 +80,8 @@ export function createFeed() {
 
   return {
     receive,
-    publish(ball: BallEvent) {
-      for (const send of readers.get(ball.matchId) ?? []) send(ball);
+    publish(event: LiveEvent) {
+      for (const send of readers.get(event.matchId) ?? []) send(event);
     },
     stop: () => clearInterval(timer),
     disconnect(send: Send) {
