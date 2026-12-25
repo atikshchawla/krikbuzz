@@ -4,6 +4,8 @@ import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { seedMatch } from "@/lib/server/db/match";
 import type { AuthResponse } from "@/lib/contracts";
 import { deliver } from "@/lib/server/simulator";
+import { ObjectId } from "bson";
+import { readPredictions, submitPrediction } from "@/lib/server/predictions";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
@@ -39,9 +41,11 @@ afterAll(async () => {
   await replica?.stop();
 }, 20_000);
 
-async function withRuntime(check: (origin: string) => Promise<void>) {
+async function withRuntime(
+  check: (origin: string, publish: (events: unknown[]) => void) => Promise<void>, slowModel = false,
+) {
   const server = spawn("node", ["build/test/runtime.mjs"], {
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...env, TEST_SLOW_MODEL: slowModel ? "1" : "" },
     stdio: ["pipe", "pipe", "inherit"],
     windowsHide: true,
   });
@@ -49,7 +53,9 @@ async function withRuntime(check: (origin: string) => Promise<void>) {
   const lines = createInterface({ input: server.stdout });
   try {
     for await (const line of lines) {
-      if (line.startsWith("http://")) return await check(line);
+      if (line.startsWith("http://")) return await check(line, (events) => {
+        server.stdin.write(JSON.stringify(events) + "\n");
+      });
     }
     throw new Error("Gateway failed to start");
   } finally {
@@ -57,6 +63,44 @@ async function withRuntime(check: (origin: string) => Promise<void>) {
     expect(await exited).toBe(0);
   }
 }
+
+test("both hubs deliver auxiliary events without moving the replay cursor", async () => {
+  const matchId = "aux";
+  await seedMatch(db, matchId);
+  const first = await deliver(db, matchId, "test", {});
+  await withRuntime(async (origin, publish) => {
+    const viewers = [1, 2].map(() => {
+      const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws?matchId=aux&since=0");
+      const events: unknown[] = [];
+      const replay = Promise.withResolvers<void>();
+      const done = Promise.withResolvers<void>();
+      ws.onmessage = ({ data }) => {
+        events.push(JSON.parse(data));
+        if (events.length === 1) replay.resolve();
+        if (events.length === 4) done.resolve();
+      };
+      return { ws, events, replay, done };
+    });
+    try {
+      await Promise.all(viewers.map((v) => v.replay.promise));
+      const extra = [
+        { type: "commentary", matchId, ballSeq: 1, text: "No run." },
+        { type: "leaderboard", matchId, gameId: first!.gameId, standings: [] },
+        { type: "chat", matchId, message: {
+          id: "one", author: { id: "fan", name: "Sam" }, text: "Hi", timestamp: first!.timestamp,
+        } },
+      ];
+      publish([{ ...extra[0], matchId: "other" }, ...extra]);
+      await Promise.race([Promise.all(viewers.map((v) => v.done.promise)), Bun.sleep(1500)]);
+      for (const viewer of viewers) expect(viewer.events).toEqual([first, ...extra]);
+      const second = await deliver(db, matchId, "test", { batRuns: 1 });
+      await Bun.sleep(1000);
+      for (const viewer of viewers) expect(viewer.events).toEqual([first, ...extra, second]);
+    } finally {
+      for (const viewer of viewers) viewer.ws.close();
+    }
+  });
+}, 20_000);
 
 function upgrade(origin: string, path: string) {
   return new Promise<void>((resolve, reject) => {
@@ -133,7 +177,11 @@ test("both hubs recover a final admin commit within one second without another t
   });
 }, 20_000);
 
-test("50 viewers match stored play, a guest replays five balls and a restart preserves the cursor", async () => {
+test("50 viewers keep up during settlement and slow commentary, replay five balls and resume after restart", async () => {
+  const matchId = "worker-overlap";
+  const fan = new ObjectId().toHexString();
+  await seedMatch(db, matchId);
+  expect(await submitPrediction(db, matchId, fan, { innings: 1, over: 1, bucket: "0-5" })).toBe("accepted");
   let boot = "";
   let last = 0;
   await withRuntime(async (origin) => {
@@ -144,6 +192,8 @@ test("50 viewers match stored play, a guest replays five balls and a restart pre
     const probe = Bun.spawn(["node", "--experimental-strip-types", "runtime/probe.ts", origin, "--50"], {
       stdout: "pipe", stderr: "inherit",
     });
+    // Complete a deterministic over on the same gateway while demo is live.
+    for (let i = 0; i < 6; i++) await deliver(db, matchId, "test", {});
     const output = await new Response(probe.stdout).text();
     expect(await probe.exited).toBe(0);
     console.log(output);
@@ -151,7 +201,14 @@ test("50 viewers match stored play, a guest replays five balls and a restart pre
     expect(report).toMatchObject({ boot, hubs: [25, 25], replayed: 5, samples: 300 });
     expect(report.maxMs).toBeLessThan(1000);
     last = report.through;
-  });
+    const history = await fetch(origin + "/api/matches/demo/commentary");
+    expect((await history.json()).lines.length).toBeGreaterThan(0);
+    const lines = await fetch(origin + "/api/matches/" + matchId + "/commentary");
+    expect((await lines.json()).lines).toHaveLength(6);
+    expect((await readPredictions(db, matchId, fan))?.recent).toMatchObject([
+      { over: 1, runs: 0, points: 10 },
+    ]);
+  }, true);
   await withRuntime(async (origin) => {
     const response = await fetch(origin + "/api/health");
     expect(response.headers.get("x-runtime-boot")).not.toBe(boot);
