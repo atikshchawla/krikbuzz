@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { seedMatch } from "@/lib/server/db/match";
 import type { LiveEvent } from "@/lib/contracts";
 import { leaderboardPublisher, readLeaderboard } from "@/lib/server/leaderboard";
+import { readPredictions } from "@/lib/server/predictions";
 import { testDatabase } from "./database";
 
 const db = testDatabase();
@@ -23,6 +24,9 @@ test("equal scores share rank in user ID order, including fans who scored zero",
   ] });
   const dev = { userId: b, name: "Dev", points: 13, rank: 1 };
   const sam = { userId: c, name: "Sam", points: 13, rank: 1 };
+  expect(await readPredictions(db, matchId, a)).toMatchObject({ standing: { points: 0, rank: 3 } });
+  expect(await readPredictions(db, matchId, c)).toMatchObject({ standing: { points: 13, rank: 1 } });
+  expect(await readPredictions(db, matchId)).toMatchObject({ standing: null });
   expect(await readLeaderboard(db, matchId)).toEqual({
     gameId,
     standings: [...(b < c ? [dev, sam] : [sam, dev]), { userId: a, name: "Ari", points: 0, rank: 3 }],

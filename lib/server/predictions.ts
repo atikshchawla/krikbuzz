@@ -38,7 +38,17 @@ export function readPredictions(db: PrismaClient, id: string, userId?: string) {
       if (!result) throw new Error("Missing prediction over");
       return { ...pick, state: result.state, runs: result.runs };
     });
-    return { target, bucket: saved?.bucket ?? null, recent };
+    const score = userId ? await tx.standing.findUnique({
+      where: { gameId_userId: { gameId: game.id, userId } }, select: { points: true },
+    }) : null;
+    // Only strictly higher scores precede a shared rank.
+    const standing = score && {
+      points: score.points,
+      rank: 1 + await tx.standing.count({
+        where: { gameId: game.id, points: { gt: score.points } },
+      }),
+    };
+    return { target, bucket: saved?.bucket ?? null, recent, standing };
   });
 }
 
