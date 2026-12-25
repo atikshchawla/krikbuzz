@@ -23,7 +23,7 @@ export type PredictionTarget = Omit<OverPredictionRequest, "bucket"> & {
 };
 export type ChatRequest = { text: string };
 export type AskRequest = { question: string };
-export type AskResponse = { answer: string; sourceSeq?: number };
+export type AskResponse = { answer: string; sourceSeq?: number; aiUnavailable?: boolean };
 
 export type Score = {
   runs: number;

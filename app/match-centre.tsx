@@ -6,6 +6,7 @@ import type { BallEvent } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
 import { scoreMetrics } from "@/lib/t20";
 import { PredictionsPanel } from "./predictions-panel";
+import { AskPanel } from "./ask-panel";
 import { Scorecard } from "./scorecard";
 import { useLiveFeed } from "./use-live-feed";
 import { DeliveryText, useCommentary } from "./commentary";
@@ -144,6 +145,7 @@ export type PanelProps = { feed: Feed; status: string };
 const panels: { id: string; label: string; Component: ComponentType<PanelProps> }[] = [
   { id: "scorecard", label: "Scorecard", Component: Scorecard },
   { id: "predictions", label: "Predictions", Component: PredictionsPanel },
+  { id: "ask", label: "Ask", Component: AskPanel },
 ];
 
 function Navigation({ active, desktop = false }: { active: string; desktop?: boolean }) {
