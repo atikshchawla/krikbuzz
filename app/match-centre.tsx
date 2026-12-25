@@ -6,6 +6,7 @@ import type { BallEvent } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
 import { scoreMetrics } from "@/lib/t20";
 import { Scorecard } from "./scorecard";
+import { Leaderboard } from "./leaderboard";
 import { useLiveFeed } from "./use-live-feed";
 
 function outcome({ batRuns, extras, wicket }: BallEvent) {
@@ -137,6 +138,7 @@ export type PanelProps = { feed: Feed; status: string };
 // the selected panel on desktop and is the default destination on mobile.
 const panels: { id: string; label: string; Component: ComponentType<PanelProps> }[] = [
   { id: "scorecard", label: "Scorecard", Component: Scorecard },
+  { id: "leaderboard", label: "Leaderboard", Component: Leaderboard },
 ];
 
 function Navigation({ active, desktop = false }: { active: string; desktop?: boolean }) {

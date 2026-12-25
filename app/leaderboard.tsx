@@ -1,7 +1,64 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import type { LeaderboardResponse } from "@/lib/contracts";
+import type { PanelProps } from "./match-centre";
+
+export function Leaderboard({ feed, status }: PanelProps) {
+  return <GameStandings key={feed.gameId} matchId={feed.matchId} gameId={feed.gameId} status={status} />;
+}
+
+function GameStandings({ matchId, gameId, status }: { matchId: string; gameId: string; status: string }) {
+  const [rows, setRows] = useState<LeaderboardResponse["standings"]>();
+  const [userId, setUserId] = useState<string | null>();
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      const response = await fetch("/api/matches/" + encodeURIComponent(matchId) + "/leaderboard", {
+        cache: "no-store", signal,
+      });
+      if (!response.ok) throw new Error();
+      const board: LeaderboardResponse = await response.json();
+      if (signal.aborted || board.gameId !== gameId) return;
+      setRows(board.standings);
+      setFailed(false);
+    }
+    void load().catch(() => {
+      if (!signal.aborted) setFailed(true);
+    });
+    void fetch("/api/auth/session", { cache: "no-store", signal })
+      .then(async (response) => response.ok ? (await response.json()).user.id : null)
+      .then((id) => { if (!signal.aborted) setUserId(id); })
+      .catch(() => { if (!signal.aborted) setUserId(null); });
+    return () => controller.abort();
+  }, [matchId, gameId, revision]);
+
+  return (
+    <section className="overflow-hidden bg-white sm:rounded-2xl" aria-label="Leaderboard">
+      <header className="px-4 pt-4 pb-2 sm:px-6 sm:pt-6">
+        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Leaderboard</h2>
+        <p className="mt-1 text-sm text-[#49665f]">This game · Equal scores share a rank</p>
+      </header>
+      {failed ? (
+        <div role="alert" className="px-4 py-3 text-sm sm:px-6">
+          Couldn’t refresh standings.{" "}
+          <button type="button" className="min-h-11 cursor-pointer font-bold underline"
+            onClick={() => setRevision((value) => value + 1)}>Try again</button>
+        </div>
+      ) : !rows ? (
+        <p role="status" className="px-5 py-10 text-center">Loading standings…</p>
+      ) : status === "Reconnecting" && (
+        <p className="px-4 pb-3 text-sm sm:px-6">Showing the last known standings.</p>
+      )}
+      {rows && <Standings rows={rows} userId={userId} />}
+    </section>
+  );
+}
 
 export function Standings({ rows, userId }: {
   rows: LeaderboardResponse["standings"];

@@ -64,6 +64,12 @@ test("public matches and the guest home reflect the latest committed score witho
   expect(scorecard).toContain("Yet to bat");
 });
 
+test("the leaderboard panel opens directly for guests", async () => {
+  const html = await (await fetch(url("/?panel=leaderboard"))).text();
+  expect(html.includes('href="?panel=leaderboard"')).toBe(true);
+  expect(html.includes("Loading standings")).toBe(true);
+});
+
 test("guests see final standings until the first ball of the next game", async () => {
   const id = "rankings";
   await seedMatch(db, id);

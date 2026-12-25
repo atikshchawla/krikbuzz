@@ -1,0 +1,27 @@
+# Current game leaderboard
+
+Open `/?panel=leaderboard` to see the standings as a guest. Sign in from
+the panel to return to the same view with your rank and points. The
+panel uses the session user ID to identify your row, so duplicate display
+names are safe. A fan with no scored prediction is unranked. A scored
+prediction worth zero points still earns a place.
+
+`GET /api/matches/:id/leaderboard` is public and uncached. It returns
+`{ gameId, standings: [{ userId, name, points, rank }] }`, with an empty
+list before the first results. A missing match returns 404 and a storage
+failure returns 503. The read transaction captures the current game,
+its standings and public display names. Personalization stays in the panel.
+
+Higher scores come first. Equal scores share a place and appear in ascending
+user ID order. For example, scores of 23, 20, 20 and 13 rank 1, 2, 2 and 4.
+The innings break preserves standings. The next game's first ball switches
+the game ID and clears the panel while retaining earlier results in storage.
+
+## Verification
+
+After the [local database setup](storage.md), run `bun run test:unit` for
+personal and guest rendering and `bun run test:integration` for ties, game
+isolation and late settlement callbacks. Run `bun run build` followed by
+`bun run test:contract` for public routing and the game transition.
+The feature uses the existing Standing index and session endpoint.
+No new environment variables or migration are required.
