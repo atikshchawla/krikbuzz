@@ -2,11 +2,13 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useOffline } from "./use-offline";
 import { loginPanel } from "@/lib/login-panel";
 
 const action = "flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[#b5cec6] px-3 text-sm font-bold text-[#07594c] hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 min-[370px]:px-4";
 
 export function SessionControl({ fan }: { fan: { id: string; name: string } | null | undefined }) {
+  const offline = useOffline();
   const panel = loginPanel(useSearchParams().get("panel"));
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -53,6 +55,7 @@ export function SessionControl({ fan }: { fan: { id: string; name: string } | nu
     setFailed(true);
   }
 
+  if (offline) return null;
   if (fan === undefined) {
     return <button className={action} onClick={() => window.location.reload()}>Retry session</button>;
   }

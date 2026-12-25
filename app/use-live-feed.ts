@@ -3,14 +3,35 @@
 import { useEffect, useRef, useState } from "react";
 import type { LiveEvent } from "@/lib/contracts";
 import { advanceFeed, type Feed } from "@/lib/live-feed";
+import { saveScorecard } from "@/lib/offline";
+import { useOffline } from "./use-offline";
 import { notifyAuxiliary } from "./use-auxiliary";
 
 export function useLiveFeed(initial: Feed) {
   const applied = useRef(initial);
   const [feed, setFeed] = useState(initial);
+  const offline = useOffline();
+  const [updated, setUpdated] = useState(Date.now);
   const [status, setStatus] = useState("Connecting");
 
   useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {
+        // Live scores still work where workers are unavailable.
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      saveScorecard(feed, updated, window.localStorage);
+    } catch {
+      // Storage is optional in private browsing and may be full.
+    }
+  }, [feed, updated]);
+
+  useEffect(() => {
+    if (offline) return;
     let stopped = false;
     let failures = 0;
     let socket: WebSocket;
@@ -57,6 +78,7 @@ export function useLiveFeed(initial: Feed) {
           if (!next) return retry();
           if (next === applied.current) return;
           applied.current = next;
+          setUpdated(Date.now());
           setFeed(next);
           failures = 0;
           armTimeout();
@@ -71,8 +93,9 @@ export function useLiveFeed(initial: Feed) {
       stopped = true;
       window.clearTimeout(timer);
       socket.close();
+      setStatus("Reconnecting");
     };
-  }, []);
+  }, [offline]);
 
-  return { feed, status };
+  return { feed, status: offline ? "Offline" : status, updated, offline };
 }

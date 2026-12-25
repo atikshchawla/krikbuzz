@@ -173,23 +173,27 @@ function Navigation({ active, desktop = false }: { active: string; desktop?: boo
 }
 
 export function MatchCentre({ initial }: { initial: Feed }) {
-  const { feed, status } = useLiveFeed(initial);
+  const { feed, status, updated, offline } = useLiveFeed(initial);
   const requested = useSearchParams().get("panel");
-  const selected = panels.find(({ id }) => id === requested);
+  const selected = offline ? panels[0] : panels.find(({ id }) => id === requested);
   const { id, Component } = selected ?? panels[0];
   const latest = feed.balls[0];
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-3 pb-8 sm:gap-4 sm:px-8 sm:pt-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-6">
       <div className="contents lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col lg:gap-4 lg:[@media(max-height:540px)]:static lg:[@media(max-height:540px)]:max-h-none">
         <Scoreboard feed={feed} status={status} />
-        <Navigation active={selected?.id ?? "feed"} />
+        {offline ? (
+          <p role="status" className="bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:rounded-xl">
+            Score may be out of date. {updated && "Last updated " + new Date(updated).toLocaleString()}
+          </p>
+        ) : <Navigation active={selected?.id ?? "feed"} />}
         <div className={`min-h-0 space-y-3 sm:space-y-4 lg:block lg:overflow-y-auto lg:rounded-2xl ${selected ? "hidden" : ""}`}>
           <Over balls={feed.balls} />
           <BallList key={feed.matchId} matchId={feed.matchId} balls={feed.balls} />
         </div>
       </div>
       <div className={`min-w-0 gap-4 lg:grid ${selected ? "" : "hidden"}`}>
-        {panels.length > 1 && <Navigation active={id} desktop />}
+        {!offline && panels.length > 1 && <Navigation active={id} desktop />}
         <Component feed={feed} status={status} />
       </div>
       <p className="sr-only" aria-live="polite" aria-atomic="true">

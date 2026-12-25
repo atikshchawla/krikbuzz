@@ -75,4 +75,3 @@ test("offline storage keeps the latest public figures without delivery or accoun
   expect(saved).toContain("Ari");
   expect(saved).toContain("4/0");
 });
-
