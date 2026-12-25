@@ -73,22 +73,84 @@ It writes no keys and prints only counts, size and duration. Use
 `TEST_REDIS_URL` for the opt-in contract test against a test endpoint.
 Do not put connection strings on the command line. Check provider counters
 before and after for chargeable commands and wire bytes. Test the atomic
-chat limit separately when its implementation lands.
+chat limit separately.
+
+## Redis fanout
+
+One gateway owns the publisher. Each Node hub independently subscribes to
+the same random channel for that gateway boot. Use a trusted private Redis
+endpoint with TLS in production. The channel isolates boots on a shared
+service. It does not connect separate gateway deployments. Both workers
+share a machine failure domain and rely on the gateway for history.
+
+A committed ball, commentary line, summary, chat message or standings
+update enters the same ordered stream. Synchronous calls before the next
+microtask share one publication. Each hub acknowledges Redis batches via
+IPC. The gateway sends an IPC copy to any missing hub after 150 ms, or
+immediately when Redis is absent, disconnected or returns an error.
+After a server rejection, publishing backs off for 60 seconds. A rejected
+subscription also gets a delayed retry. No simulator write awaits Redis.
+Shutdown logs count Redis receipts per slot and IPC copies. Late Redis
+receipts can include batches already served over IPC.
+
+The boot-local serial orders batches and suppresses late copies including
+auxiliary events. The durable cursor remains the contiguous MongoDB ball
+sequence. [Replay and gap checks](live-feed.md) handle missing and final
+commits. Reconnecting clients reload auxiliary snapshots separately.
+Redis stores no replay keys. To roll back just fanout while retaining chat
+limits, revert the fanout changes and rebuild. Removing REDIS_URL also
+selects IPC but disables Redis-dependent chat writes.
+
+### Command budget
+
+Three connections issue two initial SUBSCRIBEs plus authentication where
+required. Reconnects repeat setup. No periodic Redis polling, INFO or
+PING is needed. With no watchers, simulated ticks issue zero PUBLISH
+commands. Each watched batch costs one PUBLISH regardless of viewer count.
+Separate auxiliary batches and chat rate limiting add traffic.
+
+At 2.5 seconds per ball, one continuously watched match needs 1,440
+ball publications/hour or 1,036,800 per 30 days. That exceeds the supplied
+500,000 monthly allowance even before auxiliary events. At most 347 hours
+per month fit at one command per ball, or 173 hours with a separate
+commentary publication per ball. Reserve room for other commands and
+verify subscriber billing and bandwidth in provider counters. These are
+command estimates, with no local monthly quota enforcement.
+
+### Disposable evidence
+
+Set REDIS_TEST_PORT to a disposable loopback Redis port and run
+`bun test ./tests/contract/fanout.test.ts`. The fixture uses two real Node
+workers, an in-memory history adapter and a local TCP proxy. It interrupts
+only its own sockets. A local Redis 5 run showed two subscriptions, zero
+unwatched publications, six PUBLISH commands for 300 timed receipts,
+1,289 bytes sent and 2,602 bytes received across Redis connections during
+those six synthetic balls. Payloads omit most score fields and TLS.
+A stalled connection took 169 ms through fallback. Gap repair took 14 ms.
+The fixture also checks late duplicates, complete disconnect, resubscription,
+quota refusal, a killed worker and replay on its replacement.
+
+With the production build and disposable MongoDB and Redis, the focused
+50-viewer runtime contract measured 25 clients per hub across six live
+balls. Clock-adjusted pre-write to receipt was 13 ms median, 15 ms p95
+and 16 ms maximum (1 ms offset, 8 ms RTT). Five-ball replay took 3 ms.
+Restart recovery passed. These local samples do not establish full-game
+latency, hosted memory use or provider availability.
 
 ## Integration points
 
 - [startRuntime](../runtime/start.ts) waits for both hub workers and a
   healthy loopback `next start`. It streams HTTP and preserves the public
   health body. `X-Runtime-Boot` changes once per gateway start. Next.js
-  exiting or loss of both hubs takes down the gateway. One surviving hub
-  can accept upgrades while the service awaits a restart.
+  exiting shuts down the gateway. Failed hubs restart independently after
+  500 ms. A surviving hub takes upgrades until its peer is ready.
 - [main.ts](../runtime/main.ts) supplies `startSimulator` when storage is
   configured. Its async cleanup stops the loop and releases the lease.
   The database lease fences overlapping deployments.
 - [upgrades.ts](../runtime/upgrades.ts) validates the exact `/ws` path,
   `matchId` and integer `since`, then transfers the socket, headers and
   unread bytes to a hub over Node IPC. The [feed](../runtime/feed.ts)
-  shares committed events, history reads and gap checks across the hubs.
+  shares history reads and gap checks across the hubs.
 
 ## Capacity and evidence
 
