@@ -6,6 +6,35 @@ const db = testDatabase();
 const config = { account: "fixture", token: "dummy" };
 const input = { purpose: "chat", system: "Moderate", prompt: "Great shot", maxTokens: 12 } as const;
 
+test("Granite REST returns the completed assistant message from the observed envelope", async () => {
+  const generate = createGenerator(db, config, async () => Response.json({
+    success: true,
+    result: {
+      choices: [{ message: { role: "assistant", content: "A fine boundary." }, finish_reason: "stop" }],
+      usage: { neurons: 0.0924 },
+    },
+  }));
+  expect(await generate(input)).toBe("A fine boundary.");
+});
+
+test("truncated, refused or empty Granite choices cannot fall back to legacy text", async () => {
+  const message = { role: "assistant", content: "partial text" };
+  for (const choices of [
+    [{ message, finish_reason: "length" }],
+    [{ message, finish_reason: "content_filter" }],
+    [{ message: { ...message, refusal: "declined" }, finish_reason: "stop" }],
+    [{ message: { ...message, content: "  " }, finish_reason: "stop" }],
+    [{ message: { ...message, content: null }, finish_reason: "stop" }],
+    [{ message: { ...message, role: "user" }, finish_reason: "stop" }],
+    [{ message }], [], null,
+  ]) {
+    const generate = createGenerator(db, config, async () => Response.json({
+      success: true, result: { choices, response: "unsafe fallback" },
+    }));
+    await expect(generate(input)).rejects.toThrow("AI unavailable");
+  }
+});
+
 test("Workers AI uses bounded, separate messages and returns the provider's text", async () => {
   const generate = createGenerator(db, config, async (url, options) => {
     expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/fixture/ai/run/@cf/ibm-granite/granite-4.0-h-micro");

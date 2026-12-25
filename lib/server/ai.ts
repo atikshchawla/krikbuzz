@@ -56,9 +56,17 @@ export function createGenerator(
     if (response.status === 429) retryAt = now() + 60_000;
     if (!response.ok) throw new Error("AI unavailable");
     const body = await response.json();
-    if (body?.success !== true || typeof body.result?.response !== "string" ||
-        !body.result.response.trim()) throw new Error("AI unavailable");
-    return body.result.response;
+    if (body?.success !== true) throw new Error("AI unavailable");
+    const result = body.result;
+    let text = result?.response;
+    if (result?.choices !== undefined) {
+      const choice = Array.isArray(result.choices) && result.choices[0];
+      if (choice?.finish_reason !== "stop" || choice.message?.role !== "assistant" ||
+          choice.message.refusal) throw new Error("AI unavailable");
+      text = choice.message.content;
+    }
+    if (typeof text !== "string" || !text.trim()) throw new Error("AI unavailable");
+    return text;
   }
 
   return async (request: Request): Promise<string> => {
