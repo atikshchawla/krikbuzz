@@ -1,27 +1,10 @@
-import { Prisma, type PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { update, writeTransaction, type MongoUpdate } from "./transaction";
 import { ObjectId } from "bson";
 import type { BallEvent, PredictionTarget } from "@/lib/contracts";
 
-async function write<T>(
-  db: PrismaClient,
-  action: (tx: Prisma.TransactionClient) => Promise<T>,
-) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await db.$transaction(action);
-    } catch (error) {
-      if (
-        attempt >= 3 ||
-        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-        error.code !== "P2034"
-      ) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
-    }
-  }
-}
-
 export function acquireLease(db: PrismaClient, matchId: string, owner: string) {
-  return write(db, async (tx) => {
+  return writeTransaction(db, async (tx) => {
     const now = new Date();
     const acquired = await tx.match.updateMany({
       where: { id: matchId, OR: [{ leaseOwner: owner }, { leaseUntil: { lte: now } }] },
@@ -44,28 +27,6 @@ export type Delivery = {
   state: Prisma.InputJsonObject;
   predictionTarget: PredictionTarget | null;
   end?: "over" | "innings" | { result: string };
-};
-
-// Prisma's model updates can read IDs before updating and fetch rows again
-// afterwards. Use the matched count from MongoDB in the same transaction.
-async function update(
-  tx: Prisma.TransactionClient,
-  collection: "Match" | "Over" | "Game",
-  updates: MongoUpdate[],
-) {
-  const reply = await tx.$runCommandRaw({ update: collection, updates, ordered: true });
-  // MongoDB can acknowledge the command while rejecting an individual write.
-  if (reply.ok !== 1 || reply.writeErrors || reply.writeConcernError || typeof reply.n !== "number") {
-    throw new Error("Failed delivery update on " + collection);
-  }
-  return reply.n;
-}
-
-type MongoUpdate = {
-  q: Prisma.InputJsonObject;
-  u: Prisma.InputJsonObject;
-  multi?: boolean;
-  upsert?: boolean;
 };
 
 async function saveGame(tx: Prisma.TransactionClient, lease: Lease, delivery: Delivery) {
@@ -98,7 +59,7 @@ async function saveGame(tx: Prisma.TransactionClient, lease: Lease, delivery: De
 }
 
 export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Delivery) {
-  return write(db, async (tx): Promise<BallEvent | null> => {
+  return writeTransaction(db, async (tx): Promise<BallEvent | null> => {
     const { owner, version, matchId, seq } = lease;
     const claimed = await update(tx, "Match", [{
       q: {
@@ -112,7 +73,7 @@ export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Deliver
     const gameId = await saveGame(tx, lease, delivery);
     const { ball, predictionTarget, end } = delivery;
     const event = { ...ball, matchId, gameId, seq: seq + 1 };
-    // Supplying the ObjectId lets both jobs reference the ball without a readback.
+    // Supplying the ObjectId lets jobs reference the ball without a readback.
     const sourceId = new ObjectId().toHexString();
     await tx.ball.createMany({
       data: [{ id: sourceId, ...event, timestamp: new Date(ball.timestamp) }],
@@ -155,7 +116,10 @@ export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Deliver
     }
 
     const kinds = endsInnings ? ["commentary", "summary"] : ["commentary"];
-    await tx.job.createMany({ data: kinds.map((kind) => ({ kind, sourceId })) });
+    if (end) kinds.push("settlement");
+    await tx.job.createMany({
+      data: kinds.map((kind) => ({ kind, sourceId, ...(kind === "settlement" && { completedAt: null }) })),
+    });
     return { type: "ball", ...event };
   });
 }

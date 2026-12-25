@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { BallEvent, MatchSnapshot } from "@/lib/contracts";
-import { advanceFeed, initialFeed } from "@/lib/live-feed";
+import { advanceFeed, initialFeed, mergeCommentary } from "@/lib/live-feed";
 
 const snapshot: MatchSnapshot = {
   matchId: "demo", gameId: "one", seq: 13, innings: 1, predictionTarget: null,
@@ -80,4 +80,15 @@ test("the viewer resumes at the last applied ball and never counts a replay twic
   expect(advanceFeed(played, ball)).toMatchObject({
     seq: 14, score: { runs: 20 }, balls: [ball],
   });
+});
+
+test("delayed history merges with live lines by sequence and stays bounded", () => {
+  const latest = { type: "commentary" as const, matchId: "demo", ballSeq: 41, text: "Four!" };
+  const current = mergeCommentary({}, [latest]);
+  const older = Array.from({ length: 40 }, (_, i) => ({ ...latest, ballSeq: i + 1, text: "No run." }));
+  const merged = mergeCommentary(current, older);
+  expect(merged[41]).toBe("Four!");
+  expect(merged[40]).toBe("No run.");
+  expect(merged[5]).toBeUndefined();
+  expect(Object.keys(merged)).toHaveLength(36);
 });
