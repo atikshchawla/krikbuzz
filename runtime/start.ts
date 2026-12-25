@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import type { AddressInfo } from "node:net";
 import { startHubs } from "./upgrades";
 import type { BallEvent } from "../lib/contracts";
+import { attachAuxiliary, publishAuxiliary } from "../lib/server/auxiliary";
 
 const loopback = "127.0.0.1";
 
@@ -32,13 +33,20 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
     "start", "-H", loopback, "-p", "0",
   ], {
     env: { ...process.env, NODE_ENV: "production" },
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "inherit", "ipc"],
     windowsHide: true,
   });
   const exited = once(next, "exit");
   const server = createServer();
   const boot = crypto.randomUUID();
   const hubs = startHubs(server);
+  const detach = attachAuxiliary(hubs.publish);
+  next.on("message", (message: { channel?: string; event?: Parameters<typeof publishAuxiliary>[0] }) => {
+    if (message?.channel === "auxiliary" && message.event &&
+        ["commentary", "summary", "chat", "leaderboard"].includes(message.event.type)) {
+      hubs.publish(message.event);
+    }
+  });
   let stopSimulator: Cleanup | undefined;
   let stopping: Promise<void> | undefined;
   function stop() {
@@ -46,6 +54,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   }
 
   async function shutdown() {
+    detach();
     hubs.stop();
     const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     const deadline = setTimeout(() => {
@@ -64,7 +73,7 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   const timeout = setTimeout(() => next.kill(), 60_000).unref();
   try {
     // Let the OS select a free private port, as in the foundation test harness.
-    const output = createInterface({ input: next.stdout });
+    const output = createInterface({ input: next.stdout! });
     const addressReady = new Promise<URL>((resolve, reject) => {
       output.on("line", (line) => {
         const address = line.match(/http:\/\/127\.0\.0\.1:\d+/);

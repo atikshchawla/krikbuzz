@@ -235,3 +235,15 @@ model PushDelivery {
 
   @@unique([subscriptionId, matchId, seq])
 }
+
+model AiUsage {
+  id       String @id @map("_id")
+  reserved Int
+  requests Int
+}
+
+model CommentaryTemplate {
+  id      String   @id @map("_id")
+  text    String?
+  retryAt DateTime
+}

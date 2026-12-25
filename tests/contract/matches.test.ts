@@ -127,6 +127,19 @@ test("a fan cannot change the score and an admin commits one delivery under the 
   expect(await history()).toEqual({ balls: [first, event] });
 }, 15_000);
 
+test("reconnecting guests get stored commentary even with generation disabled", async () => {
+  await seedMatch(db, "lines");
+  await deliver(db, "lines", "sim", { batRuns: 6 });
+  const ball = await db.ball.findFirstOrThrow({ where: { matchId: "lines" } });
+  await db.commentary.create({ data: { ballId: ball.id, text: "Six!", model: "fixture" } });
+  const response = await fetch(url("/api/matches/lines/commentary"));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({
+    enabled: false, lines: [{ type: "commentary", matchId: "lines", ballSeq: 1, text: "Six!" }],
+  });
+});
+
 test("predictions require a fan, validate the advertised target and keep saved picks private", async () => {
   await seedMatch(db, "picks");
   const endpoint = url("/api/matches/picks/predictions");
