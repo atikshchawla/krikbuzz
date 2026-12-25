@@ -39,13 +39,19 @@ let sent = "";
 let receivedBytes = 0;
 let down = false;
 let frozen = false;
+let rejectPublish = false;
 const proxy = createProxy(socket => {
   if (down) return socket.destroy();
   const upstream = connect(port, "127.0.0.1");
   links.add(upstream);
-  socket.on("data", data => { sent += data.toString(); });
+  socket.on("data", data => {
+    sent += data.toString();
+    if (rejectPublish && data.toString().includes("publish")) {
+      socket.write("-ERR command allowance exceeded\r\n");
+    } else upstream.write(data);
+  });
   upstream.on("data", data => { receivedBytes += data.length; });
-  upstream.pipe(socket).pipe(upstream);
+  upstream.pipe(socket);
   if (frozen) upstream.pause();
   socket.on("error", () => socket.destroy());
   upstream.on("error", () => upstream.destroy());
@@ -188,6 +194,15 @@ try {
   await until(() => replacement.events.length === 2);
   assert.deepEqual(replacement.events, [history[12], extra[3]]);
   await until(() => hubs.receipts()[0] === 11 && hubs.receipts()[1] === 12);
+  // A quota rejection should put subsequent traffic on IPC without retrying every tick.
+  const boundary = sent.length;
+  rejectPublish = true;
+  hubs.publish(extra[0]);
+  await until(() => replacement.events.length === 3);
+  hubs.publish(extra[1]);
+  await until(() => replacement.events.length === 4);
+  assert.deepEqual(replacement.events.slice(2), extra.slice(0, 2));
+  assert.equal(sent.slice(boundary).match(/\r\npublish\r\n/gi)?.length, 1);
   console.log({ redisReceipts: hubs.receipts(), fallbackCopies: hubs.fallbacks() });
 } finally {
   for (const ws of sockets) ws.terminate();

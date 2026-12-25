@@ -4,6 +4,8 @@ import type { LiveEvent } from "../lib/contracts";
 export type Batch = { type: "batch"; serial: number; events: LiveEvent[] };
 export type Receipt = { type: "receipt"; serial: number };
 
+const rejectionBackoffMs = 60_000;
+
 function connect() {
   if (!process.env.REDIS_URL) return;
   const client = new Redis(process.env.REDIS_URL, {
@@ -19,8 +21,14 @@ function connect() {
 
 export function subscribe(channel: string, receive: (batch: Batch) => void) {
   const client = connect();
+  let retry: NodeJS.Timeout | undefined;
   client?.on("ready", () => {
-    void client.subscribe(channel).catch(() => client.disconnect(true));
+    clearTimeout(retry);
+    void client.subscribe(channel).catch(() => {
+      if (client.status === "ready") {
+        retry = setTimeout(() => client.disconnect(true), rejectionBackoffMs).unref();
+      }
+    });
   });
   client?.on("message", (name, data) => {
     if (name !== channel) return;
@@ -33,7 +41,10 @@ export function subscribe(channel: string, receive: (batch: Batch) => void) {
       receive(batch);
     }
   });
-  return () => client?.disconnect();
+  return () => {
+    clearTimeout(retry);
+    client?.disconnect();
+  };
 }
 
 export function createFanout() {
@@ -41,6 +52,7 @@ export function createFanout() {
   const client = connect();
   const subscribers = new Set<(batch: Batch) => void>();
   const pending = new Map<number, Set<(batch: Batch) => void>>();
+  let retryAt = 0;
   let serial = 0;
   let fallbacks = 0;
   let events: LiveEvent[] = [];
@@ -61,10 +73,14 @@ export function createFanout() {
       }
       missing.clear();
     }
-    if (client?.status !== "ready") return fallback();
+    if (client?.status !== "ready" || Date.now() < retryAt) return fallback();
     pending.set(serial, missing);
     setTimeout(fallback, 150).unref();
-    void client.publish(channel, JSON.stringify(batch)).catch(fallback);
+    void client.publish(channel, JSON.stringify(batch)).catch((error) => {
+      // A server rejection (quota or ACL) can persist on a healthy TCP socket.
+      if (error.name === "ReplyError") retryAt = Date.now() + rejectionBackoffMs;
+      fallback();
+    });
   }
 
   return {
