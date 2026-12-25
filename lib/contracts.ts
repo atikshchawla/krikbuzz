@@ -89,3 +89,6 @@ export type LiveEvent =
           highlights: [string, string, string];
         }
     ));
+
+export type SummaryEvent = Extract<LiveEvent, { type: "summary" }>;
+export type SummariesResponse = { gameId: string; previousGameId?: string; enabled: boolean; summaries: SummaryEvent[] };

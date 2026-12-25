@@ -3,6 +3,7 @@ import { getDb } from "../lib/server/db/client";
 import { startRankedSettlement } from "../lib/server/leaderboard";
 import { startSimulator } from "../lib/server/simulator";
 import { startRuntime } from "./start";
+import { startSummaries } from "../lib/server/summary";
 import { startCommentary } from "../lib/server/commentary";
 import { publishAuxiliary } from "../lib/server/auxiliary";
 
@@ -16,7 +17,8 @@ const runtime = await startRuntime({
     const db = getDb();
     const stop = await startSimulator({ db, owner, onBall });
     const stopCommentary = CLOUDFLARE_ACCOUNT_ID ? startCommentary(db, publishAuxiliary) : undefined;
-    return async () => { await Promise.all([stop(), stopCommentary?.()]); };
+    const stopSummaries = CLOUDFLARE_ACCOUNT_ID ? startSummaries(db, publishAuxiliary) : undefined;
+    return async () => { await Promise.all([stop(), stopCommentary?.(), stopSummaries?.()]); };
   } : undefined,
 });
 const stopSettlement = DATABASE_URL ? startRankedSettlement(getDb(), publishAuxiliary) : undefined;

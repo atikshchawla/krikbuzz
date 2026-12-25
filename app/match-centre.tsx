@@ -11,6 +11,7 @@ import { AskPanel } from "./ask-panel";
 import { Scorecard } from "./scorecard";
 import { Leaderboard } from "./leaderboard";
 import { useLiveFeed } from "./use-live-feed";
+import { InningsSummaries } from "./innings-summaries";
 import { DeliveryText, useCommentary } from "./commentary";
 
 function outcome({ batRuns, extras, wicket }: BallEvent) {
@@ -189,6 +190,7 @@ export function MatchCentre({ initial }: { initial: Feed }) {
         ) : <Navigation active={selected?.id ?? "feed"} />}
         <div className={`min-h-0 space-y-3 sm:space-y-4 lg:block lg:overflow-y-auto lg:rounded-2xl ${selected ? "hidden" : ""}`}>
           <Over balls={feed.balls} />
+          {!offline && <InningsSummaries key={feed.gameId} feed={feed} />}
           <BallList key={feed.matchId} matchId={feed.matchId} balls={feed.balls} />
         </div>
       </div>
