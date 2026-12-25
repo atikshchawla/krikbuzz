@@ -5,6 +5,7 @@ import { publishAuxiliary } from "../../../lib/server/auxiliary";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { startCommentary } from "../../../lib/server/commentary";
+import { startSettlement } from "../../../lib/server/settlement";
 
 let owners = 0;
 const runtime = await startRuntime({
@@ -26,12 +27,13 @@ const runtime = await startRuntime({
     };
   },
 });
+const stopSettlement = startSettlement(getDb());
 if (owners !== 1) throw new Error("Expected one owner at startup");
 console.log(`http://127.0.0.1:${runtime.port}`);
 createInterface({ input: process.stdin }).on("line", (line) => {
   for (const event of JSON.parse(line)) publishAuxiliary(event);
 });
 process.stdin.resume().on("end", async () => {
-  await Promise.all([runtime.stop(), runtime.stop()]);
+  await Promise.all([runtime.stop(), runtime.stop(), stopSettlement()]);
   if (owners !== 0) throw new Error("Expected one cleanup at shutdown");
 });

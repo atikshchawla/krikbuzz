@@ -4,6 +4,8 @@ import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { seedMatch } from "@/lib/server/db/match";
 import type { AuthResponse } from "@/lib/contracts";
 import { deliver } from "@/lib/server/simulator";
+import { ObjectId } from "bson";
+import { readPredictions, submitPrediction } from "@/lib/server/predictions";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
@@ -175,7 +177,11 @@ test("both hubs recover a final admin commit within one second without another t
   });
 }, 20_000);
 
-test("50 viewers keep up with a slow model, replay five balls and resume after restart", async () => {
+test("50 viewers keep up during settlement and slow commentary, replay five balls and resume after restart", async () => {
+  const matchId = "worker-overlap";
+  const fan = new ObjectId().toHexString();
+  await seedMatch(db, matchId);
+  expect(await submitPrediction(db, matchId, fan, { innings: 1, over: 1, bucket: "0-5" })).toBe("accepted");
   let boot = "";
   let last = 0;
   await withRuntime(async (origin) => {
@@ -186,6 +192,8 @@ test("50 viewers keep up with a slow model, replay five balls and resume after r
     const probe = Bun.spawn(["node", "--experimental-strip-types", "runtime/probe.ts", origin, "--50"], {
       stdout: "pipe", stderr: "inherit",
     });
+    // Complete a deterministic over on the same gateway while demo is live.
+    for (let i = 0; i < 6; i++) await deliver(db, matchId, "test", {});
     const output = await new Response(probe.stdout).text();
     expect(await probe.exited).toBe(0);
     console.log(output);
@@ -195,6 +203,11 @@ test("50 viewers keep up with a slow model, replay five balls and resume after r
     last = report.through;
     const history = await fetch(origin + "/api/matches/demo/commentary");
     expect((await history.json()).lines.length).toBeGreaterThan(0);
+    const lines = await fetch(origin + "/api/matches/" + matchId + "/commentary");
+    expect((await lines.json()).lines).toHaveLength(6);
+    expect((await readPredictions(db, matchId, fan))?.recent).toMatchObject([
+      { over: 1, runs: 0, points: 10 },
+    ]);
   }, true);
   await withRuntime(async (origin) => {
     const response = await fetch(origin + "/api/health");
