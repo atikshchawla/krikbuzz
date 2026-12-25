@@ -155,11 +155,11 @@ const panels: { id: string; label: string; Component: ComponentType<PanelProps> 
 function Navigation({ active, desktop = false }: { active: string; desktop?: boolean }) {
   const links = desktop ? panels : [{ id: "feed", label: "Feed" }, ...panels];
   return (
-    <nav aria-label="Match centre" className={`overflow-x-auto border-b border-[#d8e5e0] bg-white px-2 sm:rounded-2xl ${desktop ? "hidden lg:flex" : "flex lg:hidden"}`}>
+    <nav aria-label="Match centre" className={`border-b border-[#d8e5e0] bg-white sm:rounded-2xl ${desktop ? "hidden lg:flex" : "grid grid-cols-3 sm:flex lg:hidden"}`}>
       {links.map(({ id, label }) => (
         <a key={id} href={`?panel=${id}`}
           aria-current={id === active ? "page" : undefined}
-          className={`flex min-h-12 shrink-0 items-center border-b-[3px] px-4 pt-1 text-sm font-bold hover:bg-emerald-50 focus-visible:outline-2 focus-visible:-outline-offset-4 ${active === id ? "border-[#007760] text-[#07594c]" : "border-transparent text-[#49665f]"}`}
+          className={`flex min-h-12 grow items-center justify-center border-b-[3px] pt-1 text-[13px] font-bold hover:bg-emerald-50 focus-visible:outline-2 focus-visible:-outline-offset-4 min-[360px]:text-sm ${active === id ? "border-[#007760] text-[#07594c]" : "border-transparent text-[#49665f]"}`}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
             event.preventDefault();

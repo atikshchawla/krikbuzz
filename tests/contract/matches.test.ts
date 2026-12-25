@@ -68,7 +68,8 @@ test("public matches and the guest home reflect the latest committed score witho
 
 test("the leaderboard panel opens directly for guests", async () => {
   const html = await (await fetch(url("/?panel=leaderboard"))).text();
-  expect(html.includes('href="?panel=leaderboard"')).toBe(true);
+  const links = Array.from(html.matchAll(/href="\?panel=(\w+)"/g), (match) => match[1]);
+  expect(links.slice(0, 6)).toEqual(["feed", "scorecard", "predictions", "leaderboard", "chat", "ask"]);
   expect(html.includes("Loading standings")).toBe(true);
 });
 
