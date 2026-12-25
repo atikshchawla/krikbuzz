@@ -121,7 +121,15 @@ The test checks real delivery and does not rely on close frames.
   requires a separate post-commit timestamp. Replay is excluded.
   `replayMs` measures reconnect initiation through receipt of the fifth
   missed delivery, including handshake time.
-- A failed check or a maximum above 1,000 ms exits nonzero. Use
+- `deliveries` gives the minimum and maximum for each hub on each of
+  the six measured sequences. Match `boot` and `seq` to a gateway
+  `slowDelivery` log when the simulator takes at least 500 ms from
+  timestamp to IPC enqueue. `writeMs` runs through the post-commit callback
+  entry (including retries and scheduling), and `enqueueMs` covers synchronous
+  dispatch. Neither measures socket flush. A shared spike with high
+  `writeMs` points upstream of the hubs. A wide spread on one hub warrants
+  checking that hub and its clients. Clock error affects both hubs.
+- A failed check or a maximum at or above 1,000 ms exits nonzero. Use
   `--sleep` for the optional restart check described in the
   [runtime handoff](free-cloud-runtime.md#render-handoff). This bounded
   smoke test leaves full-game public latency and hosting quotas for evaluation.
@@ -134,6 +142,28 @@ and production Next.js. It exercises indexed replay, the admin route,
 50 live viewers, five missed balls, restart continuity and upgrade validation.
 Run `bun run test:unit` for browser state transitions and `bun run test:integration`
 for storage, authentication and scoring.
+
+To combine the [database delay](storage.md#delivery-latency-regression)
+with settlement and a 3.2 s mock commentary provider, run the focused test
+after building. Use 55 or 90 for the delay in milliseconds.
+
+```sh
+TEST_MONGO_DELAY_MS=90 bun test ./tests/contract/runtime.test.ts -t "50 viewers"
+```
+
+Each Windows loopback run below checked 300 timed receipts, five-ball
+replay, history equality and restart with 25 viewers on each hub.
+
+| Injected delay | p50 | p95 | Maximum | Five-ball replay |
+| --- | --- | --- | --- | --- |
+| 55 ms | 377.5 ms | 380.5 ms | 380.5 ms | 3 ms |
+| 90 ms | 580.5 ms | 607.5 ms | 608.5 ms | 5 ms |
+
+At 90 ms the slowest sequence took 604 ms through callback entry and
+0 ms at millisecond resolution to enqueue. Both hubs ranged from 606.5
+to 608.5 ms. These short runs exercise ordinary ticks. The separate
+write test forces game rollover. Neither establishes the cause of a
+public spike or measures real provider latency.
 
 A Windows loopback run with Node 22.16, Bun 1.3.11 and a MongoDB 8.0.40
 replica measured 300 live receipts across 25 viewers per hub. The median

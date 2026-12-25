@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { connect, createServer } from "node:net";
+import { delayMongo } from "./delayed-mongo.mjs";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 
 // Only the binary is cached. Each run owns a fresh temporary data directory.
@@ -22,23 +22,9 @@ async function runAt(url, ...args) {
 
 async function testLatency(url) {
   const delayMs = process.argv.includes("--stress") ? 90 : 55;
-  // Delay real replica replies. Force the driver to stay on the loopback proxy
-  // even when the replica advertises its own address during discovery.
-  const delayed = new URL(url);
-  const port = Number(delayed.port);
-  const proxy = createServer((client) => {
-    const mongo = connect(port, "127.0.0.1");
-    client.on("error", () => mongo.destroy()).on("close", () => mongo.destroy());
-    mongo.on("error", () => client.destroy()).on("close", () => client.destroy());
-    client.pipe(mongo);
-    mongo.on("data", (data) => setTimeout(() => client.write(data), delayMs));
-  });
-  proxy.listen(0, "127.0.0.1");
-  await once(proxy, "listening");
+  const proxy = await delayMongo(url, delayMs);
   try {
-    delayed.port = proxy.address().port;
-    delayed.searchParams.set("directConnection", "true");
-    await runAt(delayed.href, "test", "./tests/performance");
+    await runAt(proxy.url, "test", "./tests/performance");
   } finally {
     proxy.close();
   }

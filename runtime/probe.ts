@@ -95,6 +95,15 @@ async function probe(origin: URL, clients: number, previous?: BallEvent) {
     const through = baseline + 6;
     await Promise.all([...live, returning].map((viewer) => viewer.through(through)));
     const { balls } = await read<BallsResponse>(origin, "/api/matches/demo/balls?since=" + since);
+    const hubIds = ["1", "2"];
+    const hubs = hubIds.map((id) => live.filter((v) => v.hub === id).length);
+    if (hubs.includes(0) || hubs[0] + hubs[1] !== clients) {
+      throw new Error("Cannot verify both X-Runtime-Hub headers");
+    }
+    const deliveries = Array.from({ length: through - baseline }, (_, i) => ({
+      seq: baseline + i + 1,
+      hubs: hubIds.map((hub) => ({ hub, minMs: Infinity, maxMs: -Infinity })),
+    }));
     const delays: number[] = [];
     for (const viewer of [...live, guest, returning]) {
       for (const { ball, received } of viewer.events) {
@@ -102,21 +111,24 @@ async function probe(origin: URL, clients: number, previous?: BallEvent) {
           throw new Error("History mismatch at sequence " + ball.seq);
         }
         if (viewer !== guest && viewer !== returning && ball.seq > baseline && ball.seq <= through) {
-          delays.push(received + offsetMs - Date.parse(ball.timestamp));
+          const ms = received + offsetMs - Date.parse(ball.timestamp);
+          if (!Number.isFinite(ms)) throw new Error("Invalid timestamp at sequence " + ball.seq);
+          delays.push(ms);
+          const stats = deliveries[ball.seq - baseline - 1].hubs[hubIds.indexOf(viewer.hub)];
+          stats.minMs = Math.min(stats.minMs, ms);
+          stats.maxMs = Math.max(stats.maxMs, ms);
         }
       }
     }
-    const hubs = ["1", "2"].map((id) => live.filter((v) => v.hub === id).length);
-    if (hubs.includes(0)) throw new Error("Cannot verify both X-Runtime-Hub headers");
     delays.sort((a, b) => a - b);
     const percentile = (p: number) => delays[Math.ceil(delays.length * p) - 1];
     console.log(JSON.stringify({
       boot, healthMs, hubs, baseline, through, samples: delays.length, offsetMs, rttMs,
       timing: "pre-write timestamp to receipt, clock-adjusted",
       p50Ms: percentile(0.5), p95Ms: percentile(0.95), maxMs: percentile(1),
-      replayed: 5, replayMs, replayHub: returning.hub,
+      replayed: 5, replayMs, replayHub: returning.hub, deliveries,
     }));
-    if (percentile(1) > 1000) throw new Error("Observed timestamp-to-receipt delay over 1 s");
+    if (percentile(1) >= 1000) throw new Error("Observed timestamp-to-receipt delay at or above 1 s");
     return { boot, last: balls[through - since - 1] };
   } finally {
     for (const viewer of [...live, guest, returning]) viewer?.socket.terminate();
