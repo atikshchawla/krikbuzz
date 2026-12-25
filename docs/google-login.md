@@ -2,7 +2,7 @@
 
 Google is optional. Leave all three Google settings blank for email-only login.
 The server rejects partial Google configuration. The button on `/login` and
-both routes also require the [email auth prerequisites](email-auth.md),
+the Google routes also require the [email auth prerequisites](email-auth.md),
 including `DATABASE_URL` and `SESSION_SECRET`.
 
 ## Configure a web client
@@ -12,10 +12,14 @@ screen and test users. Register the exact authorized redirect URI for each
 environment you use. Set `GOOGLE_REDIRECT_URI` to the matching value with
 no trailing slash, query or fragment.
 
-| Environment | Authorized redirect URI |
+| Environment | Recommended authorized redirect URI |
 | --- | --- |
-| Render | `https://krikbuzz-48vx.onrender.com/api/auth/google/callback` |
-| Local development | `http://localhost:3000/api/auth/google/callback` |
+| Render | `https://krikbuzz-48vx.onrender.com/api/auth/callback/google` |
+| Local development | `http://localhost:3000/api/auth/callback/google` |
+
+Existing clients can keep `/api/auth/google/callback` if the registered URI
+matches `GOOGLE_REDIRECT_URI` exactly. Both paths require HTTPS except on
+`localhost`, where HTTP is also allowed.
 
 Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI`
 in the host's server environment or ignored local configuration, then restart.
@@ -29,7 +33,7 @@ Keep callback query strings, cookies and provider responses out of logs.
    profile scopes. A Secure, HttpOnly, SameSite=Lax cookie holds the encrypted
    state, nonce, S256 PKCE verifier and allowed panel for ten minutes.
    Starting another attempt in the same browser replaces that cookie.
-2. `GET /api/auth/google/callback` checks the browser state before exchanging
+2. `GET /api/auth/callback/google` checks the browser state before exchanging
    the code. It verifies the signed ID token using Google's public keys and
    checks issuer, client audience, authorized party if present, timestamps,
    nonce, subject and verified email. See [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
