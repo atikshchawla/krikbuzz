@@ -46,7 +46,7 @@ export async function writeSummary(balls: Source[], generate: typeof generateTex
 
   const raw = await generate({
     purpose: "summary", maxTokens: 72,
-    system: 'Choose three cricket highlights and their wording. Return only a JSON array of three exact keys, one per topic. Include score and prefer result, over or wicket. Example: ["score:a","over:b","result:a"]. Use only available keys.',
+    system: 'Choose three cricket highlights and their wording. Return only a JSON array of three exact keys, one per topic. Include score and prefer result, over or wicket. Example: ["score:a","length:b","result:a"]. Use only available keys.',
     prompt: JSON.stringify(Object.fromEntries([...choices].map(([key, value]) => [key, value.text]))),
   });
   const keys: unknown = JSON.parse(raw);

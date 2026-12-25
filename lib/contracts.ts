@@ -91,4 +91,4 @@ export type LiveEvent =
     ));
 
 export type SummaryEvent = Extract<LiveEvent, { type: "summary" }>;
-export type SummariesResponse = { gameId: string; enabled: boolean; summaries: SummaryEvent[] };
+export type SummariesResponse = { gameId: string; previousGameId?: string; enabled: boolean; summaries: SummaryEvent[] };

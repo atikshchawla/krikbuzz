@@ -27,7 +27,7 @@ export async function readSummaries(db: PrismaClient, matchId: string) {
     orderBy: { innings: "desc" },
   });
   rows.sort((a, b) => Number(b.gameId === gameId) - Number(a.gameId === gameId));
-  return { gameId, summaries: rows.map(row => toEvent(matchId, row)) };
+  return { gameId, previousGameId: previous?.id, summaries: rows.map(row => toEvent(matchId, row)) };
 }
 
 export async function runSummary(db: PrismaClient, publish: Publish, generate = generateText, clock = Date.now) {
