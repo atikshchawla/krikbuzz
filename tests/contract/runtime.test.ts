@@ -317,7 +317,9 @@ test("50 viewers keep up during settlement and slow commentary, replay five ball
     expect((await readPredictions(db, matchId, fan))?.recent).toMatchObject([
       { over: 1, runs: 0, points: 10 },
     ]);
-  }, true);
+  }, true, {
+    REDIS_URL: process.env.REDIS_TEST_PORT ? "redis://127.0.0.1:" + Number(process.env.REDIS_TEST_PORT) : "",
+  });
   await withRuntime(async (origin) => {
     const response = await fetch(origin + "/api/health");
     expect(response.headers.get("x-runtime-boot")).not.toBe(boot);

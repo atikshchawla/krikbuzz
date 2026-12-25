@@ -71,8 +71,8 @@ from 89 balls.
 2. The gateway validates upgrades and alternates between two Node workers.
    Each worker registers the viewer before requesting the match's committed
    sequence. The gateway subscribes that worker before reading the sequence.
-   A shared gateway process sends each simulator commit to interested hubs
-   over IPC. This works on one host. Cross-host Redis fanout is separate work.
+   The gateway publishes watched commits to [both Redis subscribers](free-cloud-runtime.md#redis-fanout).
+   IPC carries reads, receipts and fallback copies on the same host.
 3. Each hub buffers up to 128 live balls per watched match. It sends only
    the next contiguous sequence for each viewer, requesting missing ranges
    in pages of up to 128. The gateway shares the last 16 read promises
@@ -124,7 +124,7 @@ The test checks real delivery and does not rely on close frames.
 - `deliveries` gives the minimum and maximum for each hub on each of
   the six measured sequences. Match `boot` and `seq` to a gateway
   `slowDelivery` log when the simulator takes at least 500 ms from
-  timestamp to IPC enqueue. `writeMs` runs through the post-commit callback
+  timestamp to fanout enqueue. `writeMs` runs through the post-commit callback
   entry (including retries and scheduling), and `enqueueMs` covers synchronous
   dispatch. Neither measures socket flush. A shared spike with high
   `writeMs` points upstream of the hubs. A wide spread on one hub warrants
