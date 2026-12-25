@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { PrismaClient } from "@prisma/client";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
-import type { AuthResponse } from "@/lib/contracts";
+import type { AuthResponse, LiveEvent } from "@/lib/contracts";
+import { startRankedSettlement } from "@/lib/server/leaderboard";
 import { seedMatch } from "@/lib/server/db/match";
 import { deliver } from "@/lib/server/simulator";
 import { productionServer } from "./server";
@@ -199,4 +200,23 @@ test("predictions require a fan, validate the advertised target and keep saved p
   expect((await post({ ...target, over: 2, bucket: "11+" }, {
     cookie, origin: endpoint.origin,
   })).status).toBe(201);
+  for (let i = 0; i < 6; i++) await deliver(db, "picks", "sim", {});
+  const published = Promise.withResolvers<LiveEvent>();
+  const stop = startRankedSettlement(db, (event) => {
+    if (event.matchId === "picks") published.resolve(event);
+  });
+  try {
+    const event = await published.promise;
+    const board = await (await fetch(url("/api/matches/picks/leaderboard"))).json();
+    expect(event).toEqual({ type: "leaderboard", matchId: "picks", ...board });
+    expect(board).toMatchObject({
+      gameId: target.gameId, standings: [{ name: "Fan", points: 10, rank: 1 }],
+    });
+    expect(await (await fetch(endpoint, { headers: bearer })).json()).toMatchObject({
+      standing: { points: 10, rank: 1 },
+    });
+    expect(await (await fetch(endpoint)).json()).toMatchObject({ standing: null });
+  } finally {
+    await stop();
+  }
 }, 15_000);

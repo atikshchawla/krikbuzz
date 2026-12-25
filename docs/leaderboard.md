@@ -17,6 +17,16 @@ user ID order. For example, scores of 23, 20, 20 and 13 rank 1, 2, 2 and 4.
 The innings break preserves standings. The next game's first ball switches
 the game ID and clears the panel while retaining earlier results in storage.
 
+The predictions panel links back to the full table. Its existing uncached
+GET response includes `standing` with the signed-in fan's points and rank,
+or `null` for a guest or unranked fan. That read counts strictly higher
+scores in the same transaction as the fan's recent picks.
+
+The settlement worker calls the leaderboard publisher after commit.
+The publisher serializes reads to preserve update order and skips games
+that are no longer current. Shutdown drains pending reads after the worker
+stops. A failed broadcast does not rerun scoring.
+
 ## Verification
 
 After the [local database setup](storage.md), run `bun run test:unit` for

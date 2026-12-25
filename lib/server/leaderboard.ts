@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import type { LeaderboardResponse, LiveEvent } from "../contracts";
+import { startSettlement } from "./settlement";
 
 export function readLeaderboard(db: PrismaClient, matchId: string): Promise<LeaderboardResponse | null> {
   return db.$transaction(async (tx) => {
@@ -28,6 +29,15 @@ export function readLeaderboard(db: PrismaClient, matchId: string): Promise<Lead
 }
 
 type LeaderboardEvent = Extract<LiveEvent, { type: "leaderboard" }>;
+
+export function startRankedSettlement(db: PrismaClient, publish: (event: LeaderboardEvent) => void) {
+  const publisher = leaderboardPublisher(db, publish);
+  const stop = startSettlement(db, publisher.onSettled);
+  return async () => {
+    await stop();
+    await publisher.drain();
+  };
+}
 
 export function leaderboardPublisher(db: PrismaClient, publish: (event: LeaderboardEvent) => void) {
   // Settlement runs independently. Serialize snapshots so a slow read cannot
