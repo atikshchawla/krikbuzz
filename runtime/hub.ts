@@ -68,6 +68,15 @@ function createRoom(matchId: string) {
         pending.delete(message.balls[0].seq - 1);
         return drain(new Map(message.balls.map((ball) => [ball.seq, JSON.stringify(ball)])));
       }
+      if (message.type !== "head" && message.type !== "ball") {
+        const data = JSON.stringify(message);
+        for (const client of viewers.keys()) {
+          if (client.readyState !== WebSocket.OPEN) continue;
+          if (client.bufferedAmount > 512 * 1024) client.terminate();
+          else client.send(data);
+        }
+        return;
+      }
       if (message.type === "ball") {
         tail.set(message.seq, JSON.stringify(message));
         if (tail.size > 128) tail.delete(tail.keys().next().value!);

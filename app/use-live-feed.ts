@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { LiveEvent } from "@/lib/contracts";
 import { advanceFeed, type Feed } from "@/lib/live-feed";
+import { notifyAuxiliary } from "./use-auxiliary";
 
 export function useLiveFeed(initial: Feed) {
   const applied = useRef(initial);
@@ -45,11 +46,13 @@ export function useLiveFeed(initial: Feed) {
         if (stopped) return;
         setStatus("Live");
         armTimeout();
+        notifyAuxiliary({ type: "open", matchId });
       };
       ws.onmessage = ({ data }) => {
         if (stopped) return;
         try {
           const event = JSON.parse(data) as LiveEvent;
+          if (event.type !== "ball") return notifyAuxiliary(event);
           const next = advanceFeed(applied.current, event);
           if (!next) return retry();
           if (next === applied.current) return;
