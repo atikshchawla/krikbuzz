@@ -7,6 +7,13 @@ runs the simulator and settlement worker.
 
 ## Pick an over
 
+Open [Predictions](http://localhost:3000/?panel=predictions) on a local
+gateway or select it in the match navigation. Use Tab to reach the ranges,
+the arrow keys to choose one and Enter on **Lock my pick** to submit.
+The [phone](images/predictions-mobile.png) and
+[desktop](images/predictions-desktop.png) captures show a selection for
+over 3 after an eight-run second over earned 10 points.
+
 Read `predictionTarget` from `GET /api/matches` or use
 `GET /api/matches/demo/predictions`. The latter returns `target`, `signedIn`,
 `bucket` and `recent` with `Cache-Control: no-store`. A null target means no
