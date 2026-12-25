@@ -47,6 +47,12 @@ opening ball. The [50-viewer probe](live-feed.md#delivery-probe) separately
 checks end-to-end receipt and replay. Neither local check establishes public
 Atlas latency.
 
+Add `--stress` to `node scripts/local-replica.mjs --latency` for a 90 ms
+reply delay with the same 700 ms limit. Run separately from CI load.
+On Windows with MongoDB 8.0.40, the opening write after a completed chase
+fell from 561 to 374 ms at 55 ms and from 871 to 592 ms at 90 ms.
+The largest post-change writes were 441 and 686 ms respectively.
+
 ## Server integration
 
 - [getDb()](../lib/server/db/client.ts) lazily creates one Prisma client per
@@ -69,7 +75,12 @@ Atlas latency.
   `"innings"` for the first innings ending or `{ result }` at game end.
   On game end provide a fresh UUID for the next game's first prediction
   target (innings 1, over 1). The final snapshot stays visible until the next
-  ball, which creates that game and preserves the match cursor.
+  ball, which creates that game and preserves the match cursor. On this
+  opening delivery pass the ended game from the verified read as
+  `previousGame`. The fenced sequence increment also switches the game ID.
+  Reusing the teams and advertised ID avoids an update against a closed
+  game, a second read and a separate cursor write. A failed insert or
+  invalid over rolls back the switch with the rest of the transaction.
 - Publish only the returned event after commit. A null result means the lease
   or cursor changed. Reload before trying again. The writer retries transaction
   conflicts up to three total attempts. Commentary, settlement and innings

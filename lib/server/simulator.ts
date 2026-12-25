@@ -44,6 +44,7 @@ export async function deliver(
   return commitDelivery(db, lease, {
     ball: { ...ball, timestamp: new Date().toISOString() },
     state: next, predictionTarget, end,
+    previousGame: game.endedAt ? game : undefined,
   });
 }
 

@@ -21,6 +21,7 @@ async function runAt(url, ...args) {
 }
 
 async function testLatency(url) {
+  const delayMs = process.argv.includes("--stress") ? 90 : 55;
   // Delay real replica replies. Force the driver to stay on the loopback proxy
   // even when the replica advertises its own address during discovery.
   const delayed = new URL(url);
@@ -30,7 +31,7 @@ async function testLatency(url) {
     client.on("error", () => mongo.destroy()).on("close", () => mongo.destroy());
     mongo.on("error", () => client.destroy()).on("close", () => client.destroy());
     client.pipe(mongo);
-    mongo.on("data", (data) => setTimeout(() => client.write(data), 55));
+    mongo.on("data", (data) => setTimeout(() => client.write(data), delayMs));
   });
   proxy.listen(0, "127.0.0.1");
   await once(proxy, "listening");
