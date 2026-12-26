@@ -48,6 +48,7 @@ test("a maiden can include byes and a run out, and a replay doesn't award it twi
   const end = advanceFeed(start, last)!;
   expect(start.scorecard[1]?.bowlers[0].maidens).toBe(0);
   expect(advanceFeed(end, last)?.scorecard[1]).toMatchObject({
+    fallOfWickets: [{ player: "Dev", runs: 2, wickets: 1, legalBalls: 6 }],
     batters: [{ dismissal: null }, { dismissal: "run out" }],
     bowlers: [{ legalBalls: 6, runs: 0, wickets: 0, maidens: 1 }],
   });

@@ -31,6 +31,26 @@ function play(outcomes: Outcome[]) {
   return { feed, history };
 }
 
+test("wickets survive feed trimming and replay, separate the chase and reset with the game", () => {
+  const { feed, history } = play([
+    { byes: 2 }, { legByes: 2 }, { wides: 2, dismissal: "run out" },
+    { noBalls: 1, batRuns: 2, dismissal: "run out" },
+    ...Array(118).fill({}), { dismissal: "bowled" },
+  ]);
+  expect(feed.scorecard[1]?.fallOfWickets).toEqual([
+    { player: "H0", runs: 6, wickets: 1, legalBalls: 2 },
+    { player: "H1", runs: 9, wickets: 2, legalBalls: 2 },
+  ]);
+  expect(feed.scorecard[2]?.fallOfWickets).toEqual([
+    { player: "F0", runs: 0, wickets: 1, legalBalls: 1 },
+  ]);
+  const replay = initialFeed({ ...feed, predictionTarget: null }, history);
+  expect(replay.scorecard).toEqual(feed.scorecard);
+  const next = advanceFeed(feed, { ...history[0], seq: feed.seq + 1, gameId: "two" })!;
+  expect(next.scorecard[1]?.fallOfWickets).toEqual([]);
+  expect(next.scorecard[2]).toBeUndefined();
+});
+
 test("strike changes preserve contributions and only legal deliveries count for the pair", () => {
   const { feed } = play([
     { batRuns: 1 }, { wides: 1 }, { noBalls: 1, batRuns: 4 }, { byes: 1 }, { legByes: 2 },
