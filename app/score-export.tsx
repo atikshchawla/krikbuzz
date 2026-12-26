@@ -8,13 +8,15 @@ const button = "min-h-11 rounded-xl px-4 text-sm font-bold focus-visible:outline
 
 const subscribe = () => () => {};
 function supportsSharing() {
-  if (!navigator.share || !navigator.canShare) return false;
+  if (typeof window === "undefined" || !navigator.share || !navigator.canShare) return false;
   const sample = new File(["png"], "score.png", { type: "image/png" });
   return navigator.canShare({ files: [sample] });
 }
 
+const canSharePng = supportsSharing();
+
 export function ScoreExport({ image }: { image: ScoreImage }) {
-  const shareable = useSyncExternalStore(subscribe, supportsSharing, () => false);
+  const shareable = useSyncExternalStore(subscribe, () => canSharePng, () => false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 

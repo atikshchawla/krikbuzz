@@ -35,3 +35,9 @@ test("final results distinguish a tie, defence and winning chase", () => {
   expect(result(78, 10, 112)).toBe("Foxes won by 1 run");
   expect(result(81, 8, 119)).toBe("Hawks won by 2 wickets");
 });
+
+test("a missing first card during a chase never labels the defending team yet to bat", () => {
+  expect(scoreImage({ ...chase, scorecard: {} }).first).toEqual({
+    team: "Foxes", total: "79 runs", overs: "",
+  });
+});

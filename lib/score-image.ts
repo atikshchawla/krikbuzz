@@ -6,10 +6,8 @@ type Snapshot = Pick<Feed, "battingTeam" | "bowlingTeam" | "innings" | "score"> 
   scorecard: { 1?: { score: Score } };
 };
 
-function line(team: string, score?: Score) {
-  return score
-    ? { team, total: `${score.runs}/${score.wickets}`, overs: scoreMetrics(score).overs + " ov" }
-    : { team, total: "Yet to bat", overs: "" };
+function line(team: string, score: Score) {
+  return { team, total: `${score.runs}/${score.wickets}`, overs: scoreMetrics(score).overs + " ov" };
 }
 
 function count(n: number, unit: string) {
@@ -29,10 +27,17 @@ function context({ score, battingTeam, bowlingTeam }: Snapshot) {
 export function scoreImage(snapshot: Snapshot) {
   const { battingTeam, bowlingTeam, score, innings, scorecard } = snapshot;
   const batting = line(battingTeam, score);
-  const opponent = line(bowlingTeam, scorecard[1]?.score);
+  if (innings === 1) {
+    return {
+      first: batting,
+      second: { team: bowlingTeam, total: "Yet to bat", overs: "" },
+      context: context(snapshot),
+    };
+  }
+  const total = score.target === null ? "Unavailable" : count(score.target - 1, "run");
   return {
-    first: innings === 1 ? batting : opponent,
-    second: innings === 1 ? line(bowlingTeam) : batting,
+    first: scorecard[1] ? line(bowlingTeam, scorecard[1].score) : { team: bowlingTeam, total, overs: "" },
+    second: batting,
     context: context(snapshot),
   };
 }
