@@ -55,9 +55,10 @@ function createRoom(matchId: string) {
         if (!viewers.size) {
           rooms.delete(matchId);
           request({ type: "leave", matchId });
-        }
+        } else request({ type: "size", matchId, count: viewers.size });
       });
       if (viewers.size === 1) request({ type: "watch", matchId });
+      else request({ type: "size", matchId, count: viewers.size });
       drain();
     },
     receive(message: FeedMessage) {
