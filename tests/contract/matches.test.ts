@@ -281,6 +281,10 @@ test("Ask protects the route, answers through the stored sequence and refuses fo
   const response = await ask("Who is the top scorer?", bearer);
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(await response.json()).toEqual({
+    answer: "Ari Shah leads with 4 runs.", sourceSeq: 1,
+  });
+  const fallback = await ask("Who scored the most runs?", bearer);
+  expect(await fallback.json()).toEqual({
     answer: "Ari Shah leads with 4 runs.", sourceSeq: 1, aiUnavailable: true,
   });
   expect(await (await ask("Who will win?", bearer)).json()).toEqual({
