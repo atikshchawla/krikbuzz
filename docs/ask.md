@@ -16,7 +16,26 @@ used for the answer. Ask again to include later play.
 | Compare innings | Both recorded scores and overs, plus the difference in runs. A live chase compares totals so far, without projecting a result or adjusting for balls faced. |
 
 A missing innings produces a data availability message. Suggestions change as
-the scorecard fills in and reset with the game. Each question stands alone.
+the scorecard fills in and reset with the game.
+
+## Asking a follow-up
+
+After “Who is the top scorer?”, try “And in the first innings?” or “What
+about innings 2?”. Select a suggested follow-up to edit it, then press Ask.
+The panel offers recorded innings outside the last answer’s scope. You can
+also type “In this innings?” to use the current innings at submission.
+Each answer uses the latest committed play, so its delivery number can change.
+
+Ask carries forward one statistic. A complete question starts a new topic.
+Comparisons and chase targets have no follow-ups. Ask refuses unclear references
+such as “What about him?” and requests for multiple innings in a follow-up.
+Leaving the panel, changing games or signing out clears the context. After a
+refusal or failed request, ask a complete question again.
+
+These 390 px captures use the interactive panel with local fixture responses
+and production styles. The [light panel](images/ask-follow-light.png) offers
+both innings. The [dark panel](images/ask-follow-dark.png) shows the result
+after selecting the first innings.
 
 The [390 px light panel](images/ask-expanded-mobile.png) shows first-innings
 suggestions. The [desktop dark panel](images/ask-expanded-desktop.png) adds
@@ -65,6 +84,15 @@ Send an authenticated `POST /api/matches/:id/ask` with JSON
 origin. API clients can use bearer authentication. A grounded response includes
 `answer` and `sourceSeq`. A refusal returns an explanatory `answer` without a
 sequence. Responses use `Cache-Control: no-store`.
+
+To continue a topic, echo the latest response’s optional `X-Ask-Context`
+header unchanged on the next request. Discard it if the next response omits
+it. The signed value binds the statistic and scope to the authenticated
+request credentials, match and game. A change to the browser’s cookie header
+can invalidate it. Missing or invalid context cannot resolve an innings-only
+question. The server never takes figures from the header or request body.
+It resolves a recognized innings follow-up directly against the stored
+scorecard, without sending a transcript to the classifier.
 
 Ask accepts a limited English vocabulary and one statistic per question.
 Other matches, forecasts, arbitrary player lookups and instructions to bypass

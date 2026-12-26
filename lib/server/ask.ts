@@ -70,11 +70,31 @@ function fallback(text: string): Stat | undefined {
   if (/^(?:target|runs (?:are )?needed(?: to win)?)$/.test(phrase)) return "target";
 }
 
-export async function askMatch(feed: Feed, question: string, generate: Generate): Promise<AskResponse> {
+export type FollowStat = Exclude<Stat, "compareInnings" | "target">;
+type Context = {
+  previous?: FollowStat;
+  remember?: (stat: FollowStat, scope: Innings | null) => void;
+};
+
+export async function askMatch(feed: Feed, question: string, generate: Generate, context: Context = {}): Promise<AskResponse> {
+  function grounded(stat: Stat, innings: Innings | null) {
+    if (stat !== "compareInnings" && stat !== "target") {
+      const acrossGame = stat === "topScorer" || stat === "mostFours" || stat === "mostSixes";
+      context.remember?.(stat, innings ?? (acrossGame ? null : feed.innings));
+    }
+    return { answer: describe(feed, stat, innings), sourceSeq: feed.seq };
+  }
   const suggested = suggestedStats.get(question.trim());
-  if (suggested) return { answer: describe(feed, suggested, null), sourceSeq: feed.seq };
+  if (suggested) return grounded(suggested, null);
 
   const text = question.toLowerCase().trim().replace(/[?.!]$/, "").replace(/\s+/g, " ");
+  const follow = /^(?:and |what about |how about )?(?:in |for )?(?:the )?((?:first|second|1st|2nd|current|this) innings|innings [12])$/.exec(text);
+  if (follow) {
+    if (!context.previous) return { answer: refusal };
+    const scope = follow[1];
+    const number = /first|1/.test(scope) ? 1 : /second|2/.test(scope) ? 2 : feed.innings;
+    return grounded(context.previous, number);
+  }
   const exact = extendedStat(text);
   if (!exact && !text.split(" ").every((word) => vocabulary.has(word))) return { answer: refusal };
   const scope = exact === "compareInnings" ? "" : text;
@@ -91,7 +111,7 @@ export async function askMatch(feed: Feed, question: string, generate: Generate)
     output = await generate({ purpose: "ask", prompt: question, system, maxTokens: 64 });
   } catch {
     const stat = exact ?? fallback(text);
-    return stat ? { answer: describe(feed, stat, innings), sourceSeq: feed.seq, aiUnavailable: true }
+    return stat ? { ...grounded(stat, innings), aiUnavailable: true }
       : { answer: refusal, aiUnavailable: true };
   }
   try {
@@ -99,7 +119,7 @@ export async function askMatch(feed: Feed, question: string, generate: Generate)
     const stat = candidates.find((key) => key === choice?.stat);
     if (!stat || choice.innings !== explicit ||
         Object.keys(choice).length !== 2) return { answer: refusal };
-    return { answer: describe(feed, stat, innings), sourceSeq: feed.seq };
+    return grounded(stat, innings);
   } catch {
     return { answer: refusal };
   }

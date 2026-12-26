@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { startVoice, voiceConstructor, voiceError } from "./ask-voice";
 import type { AskResponse } from "@/lib/contracts";
-import { suggestions } from "@/lib/ask-suggestions";
+import { followUps, suggestions } from "@/lib/ask-suggestions";
 import type { PanelProps } from "./match-centre";
 
 const subscribe = () => () => {};
@@ -15,14 +15,17 @@ export function AskPanel({ feed }: PanelProps) {
   if (card?.batters.length) examples.push(suggestions.boundaries);
   if (card?.bowlers.length) examples.push(suggestions.bowlingFigures);
   if (feed.scorecard[1] && feed.scorecard[2]) examples.push(suggestions.compareInnings);
-  return <QuestionForm key={feed.gameId} matchId={feed.matchId} examples={examples} />;
+  return <QuestionForm key={JSON.stringify([feed.matchId, feed.gameId])} matchId={feed.matchId}
+    recorded={Object.keys(feed.scorecard).map(Number)} examples={examples} />;
 }
 
-function QuestionForm({ matchId, examples }: { matchId: string; examples: string[] }) {
+function QuestionForm({ matchId, examples, recorded }: { matchId: string; examples: string[]; recorded: number[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
   const [login, setLogin] = useState(false);
+  const [context, setContext] = useState<string | null>(null);
+  const continuations = followUps(context, recorded);
   const [result, setResult] = useState<AskResponse>();
   const [error, setError] = useState("");
   const Recognition = useSyncExternalStore(subscribe, voiceConstructor, serverVoice);
@@ -83,16 +86,24 @@ function QuestionForm({ matchId, examples }: { matchId: string; examples: string
     if (busy || pending || !question.trim()) return;
     setNotice("");
     setPending(true);
+    setLogin(false);
+    setContext(null);
     setResult(undefined);
     setError("");
     try {
       const response = await fetch("/api/matches/" + encodeURIComponent(matchId) + "/ask", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: {
+          "Content-Type": "application/json", ...(context && { "X-Ask-Context": context }),
+        },
         body: JSON.stringify({ question: question.trim() }),
       });
       if (response.status === 401) setLogin(true);
       else if (!response.ok) setError("Match data is unavailable. Please try again.");
-      else setResult(await response.json());
+      else {
+        const answer: AskResponse = await response.json();
+        setResult(answer);
+        if (answer.sourceSeq !== undefined) setContext(response.headers.get("X-Ask-Context"));
+      }
     } catch {
       setError("Could not connect. Check your connection and try again.");
     } finally {
@@ -105,7 +116,8 @@ function QuestionForm({ matchId, examples }: { matchId: string; examples: string
       <h2 id="ask-title" className="text-2xl font-bold tracking-tight">Ask the match</h2>
       <p className="mt-1 text-sm text-muted">Ask about recorded play in this game. Specify an innings to narrow your question.</p>
       <div className="my-5 flex flex-wrap gap-2">
-        {examples.map((example) => (
+        {continuations.length > 0 && <p className="w-full text-sm font-bold">Ask a follow-up</p>}
+        {(continuations.length ? continuations : examples).map((example) => (
           <button type="button" key={example} disabled={pending} onClick={() => {
             edit(example);
             input.current?.focus();

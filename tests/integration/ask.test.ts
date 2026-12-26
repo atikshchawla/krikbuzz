@@ -53,3 +53,36 @@ test("Ask requires a session, bounds the input and distinguishes an unknown matc
   }
   expect((await handleAsk(request('{"question":"Score?"}'), "missing", generate)).status).toBe(404);
 });
+
+test("Ask binds follow-ups to the authenticated game and recomputes after new play", async () => {
+  const id = "ask-follow";
+  await seedMatch(db, id);
+  const opening = await deliver(db, id, "ask", { batRuns: 2 });
+  const request = await fan();
+  const offline = async () => { throw new Error("offline"); };
+  const first = await handleAsk(request('{"question":"Score?"}'), id, offline);
+  const context = first.headers.get("X-Ask-Context");
+  expect(context).toBeTruthy();
+  await deliver(db, id, "ask", { batRuns: 6 });
+  const follow = (make = request, value = context!, match = id) => {
+    const req = make('{"question":"And in the first innings?","runs":999}');
+    req.headers.set("X-Ask-Context", value);
+    return handleAsk(req, match, offline);
+  };
+  const next = await follow();
+  expect(await next.json()).toEqual({ answer: "Innings 1: 8/0 after 0.2 overs.", sourceSeq: 2 });
+  expect(next.headers.get("X-Ask-Context")).toBeTruthy();
+  await seedMatch(db, "ask-other");
+  const rejected = [await follow(await fan()), await follow(request, context!.replace("score.", "fours.")),
+    await follow(request, context!, "ask-other")];
+  for (let i = 0; i < 10; i++) await deliver(db, id, "ask", { dismissal: "bowled" });
+  await deliver(db, id, "ask", { batRuns: 6 });
+  await deliver(db, id, "ask", { batRuns: 4 });
+  const restart = await deliver(db, id, "ask", {});
+  expect(restart!.gameId).not.toBe(opening!.gameId);
+  rejected.push(await follow());
+  for (const response of rejected) {
+    expect(await response.json()).toEqual({ answer: "I can only answer questions about recorded play in this game." });
+    expect(response.headers.has("X-Ask-Context")).toBe(false);
+  }
+});
