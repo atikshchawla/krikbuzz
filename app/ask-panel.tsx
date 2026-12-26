@@ -132,7 +132,7 @@ function QuestionForm({ matchId }: { matchId: string }) {
         <div className="mt-2 flex gap-2">
           <input ref={input} id="ask-question" value={question} onChange={(event) => edit(event.target.value)}
             disabled={pending} maxLength={280} required autoComplete="off" placeholder="What is the score?"
-            className="min-h-12 min-w-0 flex-1 rounded-lg border border-[#78908b] px-3 focus:outline-2 focus:outline-field" />
+            className="min-h-12 min-w-0 flex-1 rounded-lg border border-edge px-3 focus:outline-2 focus:outline-field" />
           <button disabled={busy || pending || !question.trim()} className="min-h-12 cursor-pointer rounded-lg bg-club px-5 font-bold text-white hover:bg-night disabled:cursor-default disabled:bg-muted">
             Ask
           </button>
@@ -141,7 +141,7 @@ function QuestionForm({ matchId }: { matchId: string }) {
       <div role="status" aria-atomic="true" className="mt-4 empty:mt-0">
         {pending && <p>Checking the scorecard…</p>}
         {login && <a href="/login?panel=ask" className="font-bold text-club underline">Sign in to ask about this match</a>}
-        {error && <p className="text-[#a3313d]">{error}</p>}
+        {error && <p className="text-danger">{error}</p>}
         {result && (
           <div className="rounded-xl bg-wash p-4">
             <p className="text-lg font-semibold">{result.answer}</p>

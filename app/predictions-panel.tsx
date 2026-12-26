@@ -78,7 +78,7 @@ function PickForm({ url, target, picks, refresh }: {
           {pending ? "Saving…" : "Lock my pick"}
         </button>
       ) : <Link className={action} href="/login?panel=predictions">Sign in to predict</Link>}
-      {error && !locked && <p role="alert" className="text-sm text-red-800">{error}</p>}
+      {error && !locked && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
   );
 }

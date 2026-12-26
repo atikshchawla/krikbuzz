@@ -2,32 +2,45 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#074540">
+<meta name="theme-color" content="#102343">
 <title>Offline scorecard · Krikbuzz Live</title>
+<script>
+  try {
+    const theme = localStorage.getItem("krikbuzz-theme");
+    if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+  } catch {}
+</script>
 <style>
+  :root {
+    color-scheme:light dark;
+    --surface:light-dark(#fff,#121f34);
+    --muted:light-dark(#495f7a,#b3c5dc);
+  }
+  :root[data-theme="light"] { color-scheme:light }
+  :root[data-theme="dark"] { color-scheme:dark }
   * { box-sizing:border-box }
-  body { margin:0; background:#f0f5f3; color:#103632; font:16px/1.45 system-ui,sans-serif }
-  header { background:white; padding:16px; color:#074540; font:bold italic 23px system-ui; letter-spacing:-1px }
+  body { margin:0; background:light-dark(#eef3fa,#080f1e); color:light-dark(#102343,#eef5ff); font:16px/1.45 system-ui,sans-serif }
+  header { background:var(--surface); padding:16px; color:inherit; font:bold italic 23px system-ui; letter-spacing:-1px }
   main, header div { max-width:720px; margin:auto }
   main { padding-bottom:32px }
-  section, article { margin:12px 0; background:white; overflow:hidden }
-  section { padding:18px; background:#074540; color:white }
+  section, article { margin:12px 0; background:var(--surface); overflow:hidden }
+  section { padding:18px; background:#102343; color:white }
   strong { color:#ffe298; font-size:14px }
   h1 { font-size:20px; margin:12px 0 0 }
   h2 { margin:0; padding:16px 12px; font-size:17px }
-  h2 span { display:block; color:#49665f; font-size:14px; font-weight:500 }
+  h2 span { display:block; color:var(--muted); font-size:14px; font-weight:500 }
   p { margin:4px 0 }
   #total { font-size:30px; font-weight:800; letter-spacing:-1px }
   #status { color:#dcf6ef; font-size:14px }
   button { margin-top:12px; border:none; padding:12px 20px; min-height:44px; border-radius:24px;
-    color:#074540; background:white; font:bold 14px system-ui; cursor:pointer }
+    color:#102343; background:white; font:bold 14px system-ui; cursor:pointer }
   table { width:100%; border-collapse:collapse; font-size:14px; text-align:center; font-variant-numeric:tabular-nums }
-  th,td { padding:10px 3px; border-bottom:1px solid #e5edea }
+  th,td { padding:10px 3px; border-bottom:1px solid light-dark(#dae3f0,#2b405d) }
   th:first-child { width:39%; text-align:left; padding-left:12px; overflow-wrap:anywhere }
   tr>:last-child { padding-right:12px }
-  thead { background:#edf5f2; color:#395c55; font-size:12px }
-  small { display:block; color:#49665f; font-size:12px; font-weight:400 }
-  article p { padding:6px 12px; font-size:14px; color:#395c55 }
+  thead { background:light-dark(#eff6ff,#1c3251); color:var(--muted); font-size:12px }
+  small { display:block; color:var(--muted); font-size:12px; font-weight:400 }
+  article p { padding:6px 12px; font-size:14px; color:var(--muted) }
   @media(min-width:760px) { article,section { border-radius:16px } }
 </style>
 <header><div>Krikbuzz Live</div></header>
