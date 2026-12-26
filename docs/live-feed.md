@@ -91,6 +91,32 @@ from 89 balls.
    with its stored result. A new innings clears recent rows and swaps
    batting and bowling teams while the cursor continues.
 
+## Recovery during reconnect bursts
+
+A watch belongs to one hub and match until the last viewer leaves or the
+hub disconnects. A new watch gets a fresh identity, even on the same hub.
+Late storage replies from the previous watch are discarded. If a history
+read fails, the hub clears the pending cursor and closes only viewers
+still waiting there (1011). A viewer who filled the gap from live balls
+keeps the connection. A failed initial match lookup still affects the room.
+
+The browser retires a socket before scheduling its retry. Late messages,
+open events and retries from a stopped connection cannot change the score
+or start another socket. Going offline cleans up the connection and timer.
+Returning online starts a fresh connection with the last applied sequence.
+The watchdog tracks ball progress, so chat cannot hide a stalled score.
+
+Run `bun test tests/unit/feed-resilience.test.ts tests/unit/live-feed.test.ts`
+after generating Prisma Client. For the two-process contract, point
+`REDIS_TEST_PORT` at a disposable loopback Redis and run
+`bun test tests/contract/fanout.test.ts`. Without that port the contract skips.
+The fixture interrupts its own proxy connections and kills one test hub.
+After restart, during Redis publish cooldown, 50 connections resume at 8,
+replay 9–13, receive 15 twice before 14 at the hub, then advance through
+16 exactly once in order. Two other viewers still missing ball 1 must
+reconnect. This checks ordering and recovery locally. The public timing
+gate remains a separate measurement.
+
 ## Delivery probe
 
 On Node 22.16+ with Bun and project dependencies installed, supply the bare
