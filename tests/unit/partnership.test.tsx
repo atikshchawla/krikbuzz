@@ -46,6 +46,10 @@ test("wickets survive feed trimming and replay, separate the chase and reset wit
   ]);
   const replay = initialFeed({ ...feed, predictionTarget: null }, history);
   expect(replay.scorecard).toEqual(feed.scorecard);
+  const html = renderToStaticMarkup(<Scorecard feed={replay} />);
+  expect(html.match(/>Fall of wickets</g)).toHaveLength(2);
+  const first = html.split('aria-label="Hawks fall of wickets"')[1]?.split("</ol>")[0];
+  expect(first).toMatch(/6\/1.*H0.*0\.2 ov.*9\/2.*H1.*0\.2 ov/);
   const next = advanceFeed(feed, { ...history[0], seq: feed.seq + 1, gameId: "two" })!;
   expect(next.scorecard[1]?.fallOfWickets).toEqual([]);
   expect(next.scorecard[2]).toBeUndefined();
