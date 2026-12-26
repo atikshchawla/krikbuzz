@@ -3,15 +3,22 @@ import { startVoice, voiceConstructor, voiceError } from "./ask-voice";
 import type { AskResponse } from "@/lib/contracts";
 import type { PanelProps } from "./match-centre";
 
-const examples = ["Who is the top scorer?", "How many extras?", "What is the run rate?"];
+
 const subscribe = () => () => {};
 const serverVoice = () => null;
 
 export function AskPanel({ feed }: PanelProps) {
-  return <QuestionForm key={feed.gameId} matchId={feed.matchId} />;
+  const card = feed.scorecard[feed.innings];
+  const examples = ["Who is the top scorer?"];
+  if (!card) examples.push("How many extras?", "What is the run rate?");
+  if (card?.partnership) examples.push("Latest partnership?");
+  if (card?.batters.length) examples.push("How many fours and sixes?");
+  if (card?.bowlers.length) examples.push("Bowling figures?");
+  if (feed.scorecard[1] && feed.scorecard[2]) examples.push("Compare innings");
+  return <QuestionForm key={feed.gameId} matchId={feed.matchId} examples={examples} />;
 }
 
-function QuestionForm({ matchId }: { matchId: string }) {
+function QuestionForm({ matchId, examples }: { matchId: string; examples: string[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
