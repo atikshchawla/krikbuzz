@@ -22,7 +22,7 @@
 }
 
 .badge svg { width: 90%; }
-.four { --accent: var(--color-field); }
+.four { --accent: var(--background-color-field); }
 .six { --accent: var(--color-six); }
 .wicket { --accent: var(--color-wicket); }
 
