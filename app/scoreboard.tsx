@@ -45,12 +45,12 @@ export function Scoreboard({ feed, status }: { feed: Feed; status: string }) {
           <Crest team={battingTeam} />{battingTeam}
         </h2>
         <div className="my-1 flex items-baseline gap-3">
-          <strong className="text-5xl font-black tracking-tighter sm:text-7xl">{runs}/{wickets}</strong>
+          <strong className="text-5xl font-black tracking-tighter sm:text-7xl">{`${runs}/${wickets}`}</strong>
           <span className="font-semibold [text-shadow:0_1px_3px_var(--color-night)] sm:text-xl">{overs} ov</span>
         </div>
         <p className="flex items-center gap-1.5 text-sm font-semibold [text-shadow:0_1px_3px_var(--color-night)] sm:mt-3 sm:text-base">
           vs <Crest team={bowlingTeam} />{bowlingTeam}
-          {previous && <span>{previous.runs}/{previous.wickets}</span>}
+          {previous && <span>{`${previous.runs}/${previous.wickets}`}</span>}
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-signal px-4 py-2 text-sm text-night sm:px-6 sm:py-3">
