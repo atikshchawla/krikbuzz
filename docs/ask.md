@@ -5,6 +5,24 @@ Sign in and open Ask. Select an example to edit it or type a question of up to
 innings?” or “What is the run rate?”. The panel displays the delivery sequence
 used for the answer. Ask again to include later play.
 
+## Scorecard questions
+
+| Try asking | What the answer covers |
+| --- | --- |
+| Latest partnership? | The latest pair, runs including extras, legal balls and whether a wicket ended the stand. Earlier stands and partnership records are unavailable. |
+| How many fours and sixes? | Batting boundaries in the current innings. Ask for either count separately or add “in the first innings”. |
+| Who hit the most fours? | All tied leaders across the game. “Who hit the most sixes in this innings?” limits the answer to the current innings. |
+| Bowling figures? | Each bowler’s wickets, runs conceded and overs in the current innings. “Best bowling figures?” ranks by most wickets then fewest runs conceded, keeping ties. |
+| Compare innings | Both recorded scores and overs, plus the difference in runs. A live chase compares totals so far, without projecting a result or adjusting for balls faced. |
+
+A missing innings produces a data availability message. Suggestions change as
+the scorecard fills in and reset with the game. Each question stands alone.
+
+The [390 px light panel](images/ask-expanded-mobile.png) shows first-innings
+suggestions. The [desktop dark panel](images/ask-expanded-desktop.png) adds
+the comparison during the chase. These are static renders of Ask with local
+fixtures and project styles, before voice capability detection.
+
 ## Voice questions
 
 Select **Use voice** and allow microphone access. Speak one question in
