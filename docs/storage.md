@@ -53,6 +53,37 @@ On Windows with MongoDB 8.0.40, the opening write after a completed chase
 fell from 561 to 374 ms at 55 ms and from 871 to 592 ms at 90 ms.
 The largest post-change writes were 441 and 686 ms respectively.
 
+### Day 4 simulator measurements
+
+The lease transaction now reads the game, cursor and open over keys under
+the same Match fence. This replaces a separate snapshot transaction. The
+indexed open-over read costs one reply each tick. It lets the writer void
+unstarted overs in the same ordered command as the last attempt and next
+target. Only the fenced writer changes over state. Each update can affect
+at most one document, so extra voids cannot hide a missed attempt check.
+The event timestamp still precedes the delivery transaction, and the
+simulator still waits for commit before calling the gateway.
+
+Maxima in ms from one 12-ball run per configuration on Windows, Node
+22.16.0, Bun 1.3.11 and a disposable MongoDB 8.0.40 replica. Compare
+`29bc623` (timing output only over #23) with `336a4d1` using the commands
+above. Full tick starts at entry to `deliver` and includes the lease.
+
+| Reply delay | Write before | Write after | Full tick before | Full tick after |
+| --- | ---: | ---: | ---: | ---: |
+| 55 ms | 438 | 377 | 874 | 701 |
+| 90 ms | 670 | 595 | 1,356 | 1,090 |
+
+At 90 ms the innings and chase finishes each took 670 ms before and
+593 and 564 ms after. Ordinary writes still require six replies including
+commit. Local timings exclude the hub and network to the viewer.
+
+The coordinator's five **pre-change** public windows on `5aa26cb` had
+50 clients and 300 samples each. Maximum receipt times were 676.5, 601.5,
+569.5, 566 and 570.5 ms. Five-ball replay took 402, 367, 376, 383 and
+343 ms respectively. Public results after this change remain unmeasured
+here. The target is under 700 ms and the public gate remains under 1 s.
+
 ## Server integration
 
 - [getDb()](../lib/server/db/client.ts) lazily creates one Prisma client per
