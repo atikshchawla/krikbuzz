@@ -3,7 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { loginPanel } from "@/lib/login-panel";
 
-const field = "mt-1.5 block min-h-12 w-full rounded-lg border border-slate-400 px-3 text-base font-normal outline-offset-2 focus:outline-2 focus:outline-teal-700";
+const field = "mt-1.5 block min-h-12 w-full rounded-lg border border-edge px-3 text-base font-normal outline-offset-2 focus:outline-2 focus:outline-club";
 
 function matchUrl() {
   const panel = loginPanel(new URLSearchParams(window.location.search).get("panel"));
@@ -45,7 +45,7 @@ export function LoginForm({ children }: { children: ReactNode }) {
   return (
     <div className="p-6 sm:p-9">
       <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-      <p className="mt-2 text-slate-600">Predict the next over, join the chat and ask about the match.</p>
+      <p className="mt-2 text-muted">Predict the next over, join the chat and ask about the match.</p>
       {children}
       <form method="post" action={action} onSubmit={submit} className="mt-6 space-y-4 text-sm font-semibold">
         {signup && (
@@ -70,17 +70,17 @@ export function LoginForm({ children }: { children: ReactNode }) {
             aria-describedby={signup ? "password-hint" : undefined}
           />
         </label>
-        {signup && <p id="password-hint" className="font-normal text-slate-600">Use 8 to 128 characters.</p>}
-        {error && <p role="alert" className="text-red-800">{error}</p>}
-        <button disabled={pending} className="min-h-12 w-full cursor-pointer rounded-lg bg-[#076559] text-base font-bold text-white hover:bg-[#074540] disabled:cursor-wait disabled:opacity-70">
+        {signup && <p id="password-hint" className="font-normal text-muted">Use 8 to 128 characters.</p>}
+        {error && <p role="alert" className="text-danger">{error}</p>}
+        <button disabled={pending} className="min-h-12 w-full cursor-pointer rounded-lg bg-club text-base font-bold text-white hover:bg-night disabled:cursor-wait disabled:opacity-70">
           {pending ? (signup ? "Creating account…" : "Signing in…") : title}
         </button>
       </form>
-      <p className="mt-4 text-center text-sm text-slate-600">
+      <p className="mt-4 text-center text-sm text-muted">
         {signup ? "Already have an account?" : "New to Krikbuzz?"}{" "}
         <button
           type="button" disabled={pending}
-          className="min-h-11 cursor-pointer font-bold text-[#076559] underline underline-offset-4"
+          className="min-h-11 cursor-pointer font-bold text-club underline underline-offset-4"
           onClick={() => { setSignup(!signup); setError(""); }}
         >
           {signup ? "Sign in" : "Create account"}

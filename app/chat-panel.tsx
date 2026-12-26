@@ -103,7 +103,7 @@ export function ChatPanel({ feed: { matchId }, status }: PanelProps) {
               </button>
             </div>
             <div className="mt-2 flex justify-between gap-2 text-sm text-muted">
-              <span role="status" className="text-[#a02439]">{length > 280 ? "Shorten your message." : error}</span>
+              <span role="status" className="text-danger">{length > 280 ? "Shorten your message." : error}</span>
               <span>{length}/280</span>
             </div>
           </form>

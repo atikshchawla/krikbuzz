@@ -1,3 +1,4 @@
+import { ThemeControl } from "./theme-control";
 import { cookies } from "next/headers";
 import { browserFan } from "@/lib/server/auth";
 import { SessionControl } from "./session-control";
@@ -20,7 +21,7 @@ async function Demo() {
     return (
       <section className="mx-auto max-w-md px-5 py-16 text-center">
         <h2 className="text-xl font-bold">The score is unavailable</h2>
-        <p className="mt-2 text-slate-600">We couldn’t load the match. Check back in a moment.</p>
+        <p className="mt-2 text-muted">We couldn’t load the match. Check back in a moment.</p>
         <form action="/">
           <button className="mt-5 cursor-pointer rounded-lg bg-club px-5 py-3 font-semibold text-white">
             Try again
@@ -36,8 +37,8 @@ export default function Home() {
   return (
     <div className="min-h-svh bg-canvas text-ink">
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:h-17 sm:px-8">
-          <h1 className="flex items-center gap-2 text-xl font-black italic tracking-tighter text-night min-[370px]:text-2xl sm:text-3xl">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1.5 px-2 min-[370px]:gap-3 min-[370px]:px-4 sm:h-17 sm:px-8">
+          <h1 className="mr-auto flex shrink-0 items-center gap-1 text-lg min-[370px]:gap-2 font-black italic tracking-tighter text-ink min-[370px]:text-2xl sm:text-3xl">
             <svg viewBox="0 0 72 72" aria-hidden="true" className="size-7 -rotate-45 min-[370px]:size-8 sm:size-10">
               <circle cx="36" cy="36" r="34" fill="#b82c36" />
               <path d="M2 36a34 34 0 0 1 68 0Q36 59 2 36" fill="#fc5b55" />
@@ -46,6 +47,7 @@ export default function Home() {
             </svg>
             Krikbuzz<span className="sr-only"> Live</span>
           </h1>
+          <ThemeControl />
           <Suspense fallback={null}>
             <Account />
           </Suspense>

@@ -1,21 +1,41 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #eef3fa;
-  --color-ink: #102343;
-  --color-night: #102343;
-  --color-muted: #495f7a;
-  --color-line: #dae3f0;
-  --color-edge: #a3b5cc;
-  --color-club: #184bc6;
-  --color-field: #007461;
-  --color-mint: #d9f7ef;
-  --color-wash: #eff6ff;
-  --color-signal: #79f5d5;
+  --color-canvas: light-dark(#eef3fa, #080f1e);
+  --color-ink: light-dark(#102343, #eef5ff);
+  --color-muted: light-dark(#495f7a, #b3c5dc);
+  --color-line: light-dark(#dae3f0, #2b405d);
+  --color-edge: light-dark(#798ba4, #748eae);
+  --color-club: light-dark(#184bc6, #a1c5ff);
+  --color-field: light-dark(#006956, #73e8cb);
+  --color-mint: light-dark(#d9f7ef, #123e40);
+  --color-wash: light-dark(#eff6ff, #1c3251);
+  --color-surface: light-dark(#ffffff, #121f34);
+  --color-danger: light-dark(#a02439, #ff9daa);
+
+  /* Solid fills carry white text, independently of the matching link colors. */
+  --background-color-club: light-dark(#184bc6, #295dca);
+  --background-color-field: #007461;
+  --background-color-muted: #495f7a;
   --color-wicket: #bb2846;
   --color-six: #6541b8;
-  --color-surface: #ffffff;
+
+  /* Fixed stadium, team crests and score strip. */
+  --color-night: #102343;
+  --color-signal: #79f5d5;
 }
+
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+body { background: var(--color-canvas); color: var(--color-ink); }
+input::placeholder { color: var(--color-muted); }
+
+[data-mode] { display: none; }
+:root:not([data-theme]) [data-mode="system"],
+:root[data-theme="light"] [data-mode="light"],
+:root[data-theme="dark"] [data-mode="dark"] { display: flex; }
 
 @media (min-height: 541px) and (width < 64rem) {
   html { scroll-padding-top: 19rem; }
