@@ -29,7 +29,7 @@ test("completed chases replace the equation with the result", () => {
 test("a chase shows the recorded first innings without inventing missing figures", () => {
   const card = {
     score: { runs: 154, wickets: 7, legalBalls: 120, target: null },
-    overConceded: 0, batters: [], bowlers: [],
+    overs: [], overConceded: 0, batters: [], bowlers: [],
     extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
   };
   const chase = { ...feed, scorecard: { 1: card } };

@@ -1,3 +1,4 @@
+import { MatchAnalytics } from "./match-analytics";
 import { Crest } from "./scoreboard";
 import type { Innings } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
@@ -91,6 +92,7 @@ export function Scorecard({ feed }: { feed: Feed }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <h2 className="sr-only">Scorecard</h2>
+      <MatchAnalytics key={feed.gameId} feed={feed} />
       {feed.innings === 2 && <InningsTables feed={feed} innings={2} />}
       <InningsTables feed={feed} innings={1} />
     </div>
