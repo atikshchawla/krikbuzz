@@ -2,6 +2,7 @@ import { MatchAnalytics } from "./match-analytics";
 import { Crest } from "./scoreboard";
 import type { Innings } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
+import type { Partnership } from "@/lib/scorecard";
 import { scoreMetrics } from "@/lib/t20";
 
 const batting = { R: "Runs", B: "Balls faced", "4s": "Fours", "6s": "Sixes", SR: "Strike rate" };
@@ -24,6 +25,33 @@ const table = "w-full text-center text-xs min-[360px]:text-sm tabular-nums sm:te
 const row = "wrap-anywhere py-2.5 pl-3 text-left font-semibold sm:pl-6";
 const note = "block text-xs font-normal text-muted sm:text-sm";
 
+function PartnershipSummary({ stand, complete }: { stand: Partnership; complete: boolean }) {
+  const { pair, runs, legalBalls, extras, endedByWicket } = stand;
+  const label = complete ? "Final" : endedByWicket ? "Last" : "Current";
+  return (
+    <div className="mx-3 mb-4 rounded-xl bg-wash p-3 text-sm tabular-nums sm:mx-6 sm:p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h4 className="font-bold">{label} partnership</h4>
+        <p><strong>{runs} {runs === 1 ? "run" : "runs"}</strong> · {legalBalls} legal {legalBalls === 1 ? "ball" : "balls"}</p>
+      </div>
+      <div aria-hidden="true" className="my-2.5 flex h-1.5 overflow-hidden rounded-full bg-line">
+        <span className="bg-club" style={{ flexGrow: pair[0].runs }} />
+        <span className="bg-edge" style={{ flexGrow: extras }} />
+        <span className="bg-field" style={{ flexGrow: pair[1].runs }} />
+      </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2">
+        {pair.map((batter, index) => (
+          <p key={batter.name} className={index ? "col-start-3 text-right text-field" : "text-club"}>
+            <span className="block wrap-anywhere font-semibold">{batter.name}</span>
+            <span className="sr-only">Runs (balls faced) </span>{batter.runs} ({batter.balls})
+          </p>
+        ))}
+        <p className="col-start-2 row-start-1 self-center text-xs text-muted">Extras {extras}</p>
+      </div>
+    </div>
+  );
+}
+
 function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
   const card = feed.scorecard[innings];
   const current = innings === feed.innings;
@@ -41,6 +69,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
         <span className="flex items-center gap-2"><Crest team={team} />{team} <span className="text-sm font-medium text-muted">· {innings === 1 ? "1st" : "2nd"} innings</span></span>
         <span className="tabular-nums">{runs}/{wickets} <span className="text-sm font-medium text-muted">({scoreMetrics(score).overs} ov)</span></span>
       </h3>
+      {card.partnership && <PartnershipSummary stand={card.partnership} complete={!current || complete} />}
       <table className={table}>
         <caption className="sr-only">{team} batting</caption>
         <Columns label="Batter" stats={batting} />
