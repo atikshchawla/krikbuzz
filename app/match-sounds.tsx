@@ -134,20 +134,22 @@ export function MatchSounds({ delivery }: { delivery?: BallEvent }) {
   }
 
   return (
-    <section className="flex items-center justify-between gap-3 bg-surface px-4 py-3 sm:rounded-2xl sm:px-6">
-      <div>
-        <h2 className="text-sm font-bold">Match sounds</h2>
-        <p role="status" className="mt-0.5 text-xs leading-5 text-muted">
-          {mode === "unavailable" ? "Audio unavailable in this browser."
-            : mode === "waiting" ? "Tap the page or press a key to resume."
-            : "Fours, sixes and wickets in this tab."}
-        </p>
-      </div>
-      <button type="button" aria-label="Match sounds" aria-pressed={enabled}
-        disabled={mode === "unavailable"} onClick={toggle}
-        className="min-h-11 min-w-16 shrink-0 cursor-pointer rounded-xl border border-edge px-4 text-sm font-bold text-club focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-transparent aria-pressed:bg-club aria-pressed:text-white">
-        {enabled ? "On" : "Off"}
-      </button>
+    <section className="bg-surface px-4 py-2 sm:rounded-2xl sm:px-6">
+      <h2>
+        <button type="button" role="switch" aria-checked={enabled}
+          disabled={mode === "unavailable"} onClick={toggle}
+          className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed">
+          Match sounds
+          <span aria-hidden="true" className="flex h-6 w-11 shrink-0 items-center rounded-full border border-edge p-0.5 group-aria-checked:justify-end group-aria-checked:border-transparent group-aria-checked:bg-club">
+            <span className="size-4 rounded-full bg-current text-muted group-aria-checked:bg-white" />
+          </span>
+        </button>
+      </h2>
+      <p role="status" className="pb-1 text-xs leading-5 text-muted">
+        {mode === "unavailable" ? "Audio unavailable in this browser."
+          : mode === "waiting" ? "Tap the page or press a key to resume."
+          : "Fours, sixes and wickets in this tab."}
+      </p>
     </section>
   );
 }

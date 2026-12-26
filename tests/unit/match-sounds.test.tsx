@@ -5,9 +5,11 @@ import type { BallEvent } from "@/lib/contracts";
 
 test("match sounds start silent with a named toggle before browser APIs are available", () => {
   const html = renderToStaticMarkup(<MatchSounds />);
-  expect(html).toContain('aria-label="Match sounds"');
-  expect(html).toContain('aria-pressed="false"');
-  expect(html).toContain("Off");
+  const button = html.match(/<button\b.*?<\/button>/)?.[0] ?? "";
+  expect(button.replace(/<[^>]+>/g, "")).toBe("Match sounds");
+  expect(button).not.toContain("aria-label");
+  expect(button).toContain('role="switch"');
+  expect(button).toContain('aria-checked="false"');
 });
 
 const four: BallEvent = {
