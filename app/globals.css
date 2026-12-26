@@ -1,1 +1,22 @@
 @import "tailwindcss";
+
+@theme {
+  --color-canvas: #eef3fa;
+  --color-ink: #102343;
+  --color-night: #102343;
+  --color-muted: #495f7a;
+  --color-line: #dae3f0;
+  --color-edge: #a3b5cc;
+  --color-club: #184bc6;
+  --color-field: #007461;
+  --color-mint: #d9f7ef;
+  --color-wash: #eff6ff;
+  --color-signal: #79f5d5;
+  --color-wicket: #bb2846;
+  --color-six: #6541b8;
+  --color-surface: #ffffff;
+}
+
+@media (min-height: 541px) and (width < 64rem) {
+  html { scroll-padding-top: 19rem; }
+}

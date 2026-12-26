@@ -94,15 +94,15 @@ function QuestionForm({ matchId }: { matchId: string }) {
   }
 
   return (
-    <section aria-labelledby="ask-title" className="bg-white p-5 sm:rounded-2xl sm:p-6">
+    <section aria-labelledby="ask-title" className="bg-surface p-5 sm:rounded-2xl sm:p-6">
       <h2 id="ask-title" className="text-2xl font-bold tracking-tight">Ask the match</h2>
-      <p className="mt-1 text-sm text-[#49665f]">Ask about recorded play in this game. Specify an innings to narrow your question.</p>
+      <p className="mt-1 text-sm text-muted">Ask about recorded play in this game. Specify an innings to narrow your question.</p>
       <div className="my-5 flex flex-wrap gap-2">
         {examples.map((example) => (
           <button type="button" key={example} disabled={pending} onClick={() => {
             edit(example);
             input.current?.focus();
-          }} className="min-h-11 cursor-pointer rounded-full bg-[#e6f6ef] px-4 text-sm font-semibold text-[#07594c] hover:bg-[#d0f0e1] focus-visible:outline-2">
+          }} className="min-h-11 cursor-pointer rounded-full bg-mint px-4 text-sm font-semibold text-club hover:bg-club hover:text-white focus-visible:outline-2">
             {example}
           </button>
         ))}
@@ -112,7 +112,7 @@ function QuestionForm({ matchId }: { matchId: string }) {
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={listen} disabled={pending || phase === "stopping"}
               aria-describedby="voice-status"
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#07594c] px-3 text-sm font-bold text-[#07594c] hover:bg-[#e6f6ef] focus-visible:outline-2 disabled:opacity-60">
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-club px-3 text-sm font-bold text-club hover:bg-mint focus-visible:outline-2 disabled:opacity-60">
               <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <rect x="9" y="2" width="6" height="13" rx="3" />
                 <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
@@ -120,10 +120,10 @@ function QuestionForm({ matchId }: { matchId: string }) {
               {busy ? "Stop listening" : "Use voice"}
             </button>
             {busy && <button type="button" onClick={() => { cancel(); input.current?.focus(); }}
-              className="min-h-11 cursor-pointer px-3 text-sm font-bold text-[#07594c] underline focus-visible:outline-2">Cancel</button>}
+              className="min-h-11 cursor-pointer px-3 text-sm font-bold text-club underline focus-visible:outline-2">Cancel</button>}
           </div>
         )}
-        <p id="voice-status" role="status" className="mt-2 mb-4 text-sm text-[#49665f] empty:hidden">
+        <p id="voice-status" role="status" className="mt-2 mb-4 text-sm text-muted empty:hidden">
           {Recognition === null ? "" : Recognition
             ? notice || "Voice replaces your draft. Your browser may send audio to its speech service."
             : "Voice input is unavailable in this browser. Type your question below."}
@@ -132,21 +132,21 @@ function QuestionForm({ matchId }: { matchId: string }) {
         <div className="mt-2 flex gap-2">
           <input ref={input} id="ask-question" value={question} onChange={(event) => edit(event.target.value)}
             disabled={pending} maxLength={280} required autoComplete="off" placeholder="What is the score?"
-            className="min-h-12 min-w-0 flex-1 rounded-lg border border-[#78908b] px-3 focus:outline-2 focus:outline-[#007760]" />
-          <button disabled={busy || pending || !question.trim()} className="min-h-12 cursor-pointer rounded-lg bg-[#07594c] px-5 font-bold text-white hover:bg-[#074540] disabled:cursor-default disabled:bg-[#526e68]">
+            className="min-h-12 min-w-0 flex-1 rounded-lg border border-[#78908b] px-3 focus:outline-2 focus:outline-field" />
+          <button disabled={busy || pending || !question.trim()} className="min-h-12 cursor-pointer rounded-lg bg-club px-5 font-bold text-white hover:bg-night disabled:cursor-default disabled:bg-muted">
             Ask
           </button>
         </div>
       </form>
       <div role="status" aria-atomic="true" className="mt-4 empty:mt-0">
         {pending && <p>Checking the scorecard…</p>}
-        {login && <a href="/login?panel=ask" className="font-bold text-[#07594c] underline">Sign in to ask about this match</a>}
+        {login && <a href="/login?panel=ask" className="font-bold text-club underline">Sign in to ask about this match</a>}
         {error && <p className="text-[#a3313d]">{error}</p>}
         {result && (
-          <div className="rounded-xl bg-[#f0f8f5] p-4">
+          <div className="rounded-xl bg-wash p-4">
             <p className="text-lg font-semibold">{result.answer}</p>
-            {result.sourceSeq !== undefined && <p className="mt-1 text-sm text-[#49665f]">Through delivery #{result.sourceSeq}</p>}
-            {result.aiUnavailable && <p className="mt-2 text-sm text-[#49665f]">AI is unavailable. Basic scorecard questions still work.</p>}
+            {result.sourceSeq !== undefined && <p className="mt-1 text-sm text-muted">Through delivery #{result.sourceSeq}</p>}
+            {result.aiUnavailable && <p className="mt-2 text-sm text-muted">AI is unavailable. Basic scorecard questions still work.</p>}
           </div>
         )}
       </div>
