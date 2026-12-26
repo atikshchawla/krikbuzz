@@ -19,7 +19,18 @@ type Bowler = {
   noBalls: number;
 };
 
+type Contribution = Pick<Batter, "name" | "runs" | "balls">;
+
+export type Partnership = {
+  pair: [Contribution, Contribution];
+  runs: number;
+  legalBalls: number;
+  extras: number;
+  endedByWicket: boolean;
+};
+
 export type InningsCard = {
+  partnership: Partnership | null;
   score: Score;
   overs: Score[];
   overConceded: number;
@@ -30,16 +41,40 @@ export type InningsCard = {
 
 export type Scorecard = Partial<Record<Innings, InningsCard>>;
 
+function recordPartnership(line: InningsCard, ball: BallEvent) {
+  const { striker, nonStriker, batRuns, extras, wicket } = ball;
+  const { wides, noBalls, byes, legByes } = extras;
+  // A wicket belongs to the outgoing pair. Wait for the next event to name its replacement.
+  if (!line.partnership || line.partnership.endedByWicket ||
+      !line.partnership.pair.every(({ name }) => name === striker || name === nonStriker)) {
+    line.partnership = {
+      pair: [{ name: striker, runs: 0, balls: 0 }, { name: nonStriker, runs: 0, balls: 0 }],
+      runs: 0, legalBalls: 0, extras: 0, endedByWicket: false,
+    };
+  }
+  const stand = line.partnership;
+  const [first, second] = stand.pair;
+  const batter = first.name === striker ? first : second;
+  batter.runs += batRuns;
+  if (!wides) batter.balls++;
+  const extraRuns = wides + noBalls + byes + legByes;
+  stand.extras += extraRuns;
+  stand.runs += batRuns + extraRuns;
+  if (!wides && !noBalls) stand.legalBalls++;
+  stand.endedByWicket = !!wicket;
+}
+
 // Append in sequence order to a private accumulator. The live feed clones it
 // before applying an event so previously rendered figures stay unchanged.
 export function recordBall(card: Scorecard, ball: BallEvent) {
   const { innings, wicket, batRuns, extras, score } = ball;
   const { wides, noBalls, byes, legByes } = extras;
   const line: InningsCard = card[innings] ??= {
-    score, overs: [], overConceded: 0, batters: [], bowlers: [],
+    score, overs: [], overConceded: 0, batters: [], bowlers: [], partnership: null,
     extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
   };
   line.score = score;
+  recordPartnership(line, ball);
   // The event identifies the new over even when it opens with a wide.
   if (ball.over >= 1 && ball.over <= 20) line.overs[ball.over - 1] = score;
   line.extras.wides += wides;
