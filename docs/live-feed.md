@@ -72,7 +72,7 @@ from 89 balls.
    Each worker registers the viewer before requesting the match's committed
    sequence. The gateway subscribes that worker before reading the sequence.
    The gateway publishes watched commits to [both Redis subscribers](free-cloud-runtime.md#redis-fanout).
-   IPC carries reads, receipts and fallback copies on the same host.
+   IPC carries reads, receipts, over-budget batches and fallback copies on the same host.
 3. Each hub buffers up to 128 live balls per watched match. It sends only
    the next contiguous sequence for each viewer, requesting missing ranges
    in pages of up to 128. The gateway shares the last 16 read promises

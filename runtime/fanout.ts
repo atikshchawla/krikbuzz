@@ -47,11 +47,16 @@ export function subscribe(channel: string, receive: (batch: Batch) => void) {
   };
 }
 
-export function createFanout() {
+export function createFanout(client = connect(), clock = () => performance.now()) {
   const channel = "krikbuzz:live:" + crypto.randomUUID();
-  const client = connect();
   const subscribers = new Set<(batch: Batch) => void>();
   const pending = new Map<number, Set<(batch: Batch) => void>>();
+  // One gateway-wide budget. Allow bursts, then refill one PUBLISH per
+  // 30s. Excess batches keep their serial and go straight to both hubs.
+  const capacity = 256;
+  const refillMs = 30_000;
+  let credits = capacity;
+  let lastRefill = clock();
   let retryAt = 0;
   let serial = 0;
   let fallbacks = 0;
@@ -64,6 +69,14 @@ export function createFanout() {
     }
     const batch: Batch = { type: "batch", serial: ++serial, events };
     events = [];
+    const now = clock();
+    const earned = Math.floor((now - lastRefill) / refillMs);
+    lastRefill += earned * refillMs;
+    credits = Math.min(capacity, credits + earned);
+    if (!credits) {
+      for (const send of subscribers) send(batch);
+      return;
+    }
     const missing = new Set(subscribers);
     function fallback() {
       pending.delete(batch.serial);
@@ -74,6 +87,7 @@ export function createFanout() {
       missing.clear();
     }
     if (client?.status !== "ready" || Date.now() < retryAt) return fallback();
+    credits--;
     pending.set(serial, missing);
     setTimeout(fallback, 150).unref();
     void client.publish(channel, JSON.stringify(batch)).catch((error) => {

@@ -1,3 +1,4 @@
+import { startWorker } from "./job-worker";
 import type { PrismaClient, Summary } from "@prisma/client";
 import type { SummaryEvent } from "../contracts";
 import { generateText, model } from "./ai";
@@ -46,7 +47,7 @@ export async function runSummary(db: PrismaClient, publish: Publish, generate = 
     fields: { sourceId: 1, attempts: 1 },
   });
   if (claim.ok !== 1 || claim.writeConcernError) throw new Error("Summary claim failed");
-  if (!claim.value) return;
+  if (!claim.value) return false;
   const { sourceId, attempts } = claim.value as { sourceId: string; attempts: number };
   const { matchId, gameId, innings, seq } = await db.ball.findUniqueOrThrow({ where: { id: sourceId } });
   const balls = await db.ball.findMany({
@@ -68,17 +69,9 @@ export async function runSummary(db: PrismaClient, publish: Publish, generate = 
     return toEvent(matchId, await tx.summary.create({ data: { gameId, innings, highlights, model } }));
   });
   if (event) publish(event);
+  return true;
 }
 
-export function startSummaries(db: PrismaClient, publish: Publish) {
-  let pending: Promise<void> | undefined;
-  const timer = setInterval(() => {
-    if (pending) return;
-    pending = runSummary(db, publish).catch(() => console.error("Summary deferred"))
-      .finally(() => { pending = undefined; });
-  }, 3000).unref();
-  return async () => {
-    clearInterval(timer);
-    await pending;
-  };
+export function startSummaries(db: PrismaClient, publish: Publish, hints?: EventTarget) {
+  return startWorker("summary", hints, () => runSummary(db, publish), 15_000, 3000);
 }

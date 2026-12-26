@@ -85,12 +85,12 @@ share a machine failure domain and rely on the gateway for history.
 
 A committed ball, commentary line, summary, chat message or standings
 update enters the same ordered stream. Synchronous calls before the next
-microtask share one publication. Each hub acknowledges Redis batches via
+microtask share one batch. Each hub acknowledges Redis batches via
 IPC. The gateway sends an IPC copy to any missing hub after 150 ms, or
 immediately when Redis is absent, disconnected or returns an error.
 After a server rejection, publishing backs off for 60 seconds. A rejected
 subscription also gets a delayed retry. No simulator write awaits Redis.
-Shutdown logs count Redis receipts per slot and IPC copies. Late Redis
+Shutdown logs count Redis receipts per slot and fallback copies. Late Redis
 receipts can include batches already served over IPC.
 
 The boot-local serial orders batches and suppresses late copies including
@@ -106,16 +106,11 @@ selects IPC but disables Redis-dependent chat writes.
 Three connections issue two initial SUBSCRIBEs plus authentication where
 required. Reconnects repeat setup. No periodic Redis polling, INFO or
 PING is needed. With no watchers, simulated ticks issue zero PUBLISH
-commands. Each watched batch costs one PUBLISH regardless of viewer count.
-Separate auxiliary batches and chat rate limiting add traffic.
-
-At 2.5 seconds per ball, one continuously watched match needs 1,440
-ball publications/hour or 1,036,800 per 30 days. That exceeds the supplied
-500,000 monthly allowance even before auxiliary events. At most 347 hours
-per month fit at one command per ball, or 173 hours with a separate
-commentary publication per ball. Reserve room for other commands and
-verify subscriber billing and bandwidth in provider counters. These are
-command estimates, with no local monthly quota enforcement.
+commands. Watched batches share one gateway-wide allowance of 256 initial
+publishes and one refill every 30 seconds, capped at 256. Once exhausted,
+the gateway sends batches immediately over IPC with the same serials.
+These intentional copies do not increment the Redis failure counter.
+See [Day 4 measurements](resource-usage.md) for quota assumptions and limits.
 
 ### Disposable evidence
 

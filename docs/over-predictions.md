@@ -49,7 +49,7 @@ together. No new indexes or backfill are required.
 
 The closing delivery adds a `settlement` job keyed by ball ID to the existing
 job insert. The [worker](../lib/server/settlement.ts) polls the indexed queue
-at startup and once per second when idle. It uses the final over total,
+at startup, on simulator over commits and every three seconds when idle. It uses the final over total,
 including wides, no-balls, byes and leg byes. A started over scores even if
 the innings finishes early. Unstarted overs become void and receive no points.
 

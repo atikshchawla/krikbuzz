@@ -19,8 +19,9 @@ legal balls and result even if a wide ends the chase before a legal ball.
 Each stored highlight cites its supporting ball sequences. Summary also
 records the configured model and creation time.
 
-The gateway polls every three seconds when Cloudflare is configured, with
-one in-flight job per process. The shared generator enforces its summary
+With Cloudflare configured, the gateway checks at startup and on simulator
+innings commits. It checks again three seconds after processing a job or
+15 seconds after an empty scan, with one in-flight job per process. The shared generator enforces its summary
 budget, timeout and circuit breaker. Each claim allows one request. Invalid
 or unavailable replies trigger retries after one, two and four minutes,
 then at most once per hour per job until recovery. A 30-second lease protects
