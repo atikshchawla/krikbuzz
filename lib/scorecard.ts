@@ -30,6 +30,7 @@ export type Partnership = {
 };
 
 export type InningsCard = {
+  fallOfWickets: (Pick<Score, "runs" | "wickets" | "legalBalls"> & { player: string })[];
   partnership: Partnership | null;
   score: Score;
   overs: Score[];
@@ -70,10 +71,14 @@ export function recordBall(card: Scorecard, ball: BallEvent) {
   const { innings, wicket, batRuns, extras, score } = ball;
   const { wides, noBalls, byes, legByes } = extras;
   const line: InningsCard = card[innings] ??= {
-    score, overs: [], overConceded: 0, batters: [], bowlers: [], partnership: null,
+    score, overs: [], overConceded: 0, batters: [], bowlers: [], partnership: null, fallOfWickets: [],
     extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
   };
   line.score = score;
+  if (wicket && line.fallOfWickets.length < 10) {
+    const { runs, wickets, legalBalls } = score;
+    line.fallOfWickets.push({ player: wicket.player, runs, wickets, legalBalls });
+  }
   recordPartnership(line, ball);
   // The event identifies the new over even when it opens with a wide.
   if (ball.over >= 1 && ball.over <= 20) line.overs[ball.over - 1] = score;

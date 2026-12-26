@@ -58,7 +58,7 @@ test("offline storage keeps the latest public figures without delivery or accoun
     battingTeam: "Hawks", bowlingTeam: "Foxes", lineups: { 1: [], 2: [] },
     balls: [], user: "private", chat: "private",
     scorecard: { 1: {
-      score, overs: [score], partnership: null, overConceded: 4, extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
+      score, overs: [score], partnership: null, fallOfWickets: [], overConceded: 4, extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
       batters: [{ name: "Ari", runs: 4, balls: 1, fours: 1, sixes: 0, dismissal: null }],
       bowlers: [],
     } },

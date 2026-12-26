@@ -21,5 +21,6 @@ test("the scorecard names both tables and shows rates, extras and the unused XI"
   expect(html).toContain("Yet to bat");
   expect(html).toContain("Sam");
   expect(html).toContain("Extras");
+  expect(html).not.toContain("Fall of wickets");
   expect(html).not.toMatch(/Infinity|NaN/);
 });

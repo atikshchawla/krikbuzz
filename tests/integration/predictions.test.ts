@@ -89,6 +89,8 @@ test("two workers and a replay award each fan once on a full over including extr
   }
 });
 
+const restartTimeoutMs = 20_000;
+
 test("restart settles a partial all-out and a wide-only chase, skips void picks and starts a fresh game", async () => {
   const { id, pick, target } = await fixture();
   const userId = fan();
@@ -119,9 +121,15 @@ test("restart settles a partial all-out and a wide-only chase, skips void picks 
   const stop = startSettlement(db, (gameId) => {
     if (gameId === target.gameId && ++notifications === 3) done.resolve();
   });
+  // The gateway normally keeps the event loop alive. On Windows, Bun can
+  // stall with only the worker's unref'ed timers and a pending promise.
+  const deadline = setTimeout(() => {
+    done.reject(new Error(`Received ${notifications} of 3 settlement notifications`));
+  }, restartTimeoutMs);
   try {
     await done.promise;
   } finally {
+    clearTimeout(deadline);
     await stop();
   }
   expect(await db.standing.findMany({ where: { userId } })).toMatchObject([
@@ -132,7 +140,7 @@ test("restart settles a partial all-out and a wide-only chase, skips void picks 
   expect(await readPredictions(db, id, userId)).toMatchObject({
     target: { gameId: next.gameId, innings: 1, over: 2 }, bucket: null,
   });
-}, 20_000);
+}, restartTimeoutMs);
 
 test("a burst of 50 fans can pick the same over without crowding out each other", async () => {
   const { id, pick } = await fixture();
