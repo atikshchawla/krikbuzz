@@ -41,9 +41,10 @@ try {
   await run("run", "db:seed");
   await run("run", "db:smoke");
   if (process.argv.includes("--live")) {
-    await run("build", "tests/performance/live.ts", "runtime/hub.ts",
+    const stress = process.argv.includes("--stress");
+    await run("build", "tests/performance/live.ts", stress ? "tests/performance/hub.ts" : "runtime/hub.ts",
       "--target=node", "--packages=external", "--outdir=build/live", "--entry-naming=[name].mjs");
-    await runCommand(url, process.execPath, "build/live/live.mjs");
+    await runCommand(url, process.execPath, "build/live/live.mjs", ...(stress ? ["--stress"] : []));
   } else if (process.argv.includes("--latency")) await testLatency(url);
   else await run("test", "./tests/integration");
 } finally {
