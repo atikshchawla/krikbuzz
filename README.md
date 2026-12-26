@@ -1,12 +1,21 @@
 # Krikbuzz Live
 
-T20 match centre built with Next.js App Router, React, TypeScript and Tailwind.
-Guests can follow the live score and recent deliveries at `/`. The
-[gateway](docs/free-cloud-runtime.md) runs the simulator and both WebSocket
-hubs. See [live delivery](docs/live-feed.md) for replay and smoke tests and
-[the delivery plan](PLAN.md) for the evaluator contract.
+[Open the demo](https://krikbuzz-48vx.onrender.com) · [Evaluator walkthrough](docs/evaluator-guide/README.md) · [API examples](docs/evaluator-guide/api.md) · [Architecture](docs/evaluator-guide/architecture.md)
 
-## Local development
+**Demo caveat.** The [free service](docs/free-cloud-runtime.md) can sleep
+after 15 minutes without traffic. Play pauses during sleep and waking can
+take about a minute.
+
+Follow a simulated T20 match ball by ball. Guests can inspect both innings,
+read chat and follow the standings. Sign in to predict an over, post a
+message or ask a scorecard question. The Next.js App Router, React,
+TypeScript and Tailwind frontend shares one origin with two WebSocket hubs.
+
+![Desktop match centre during a simulated chase](docs/match-centre/1440.png)
+
+[Mobile fixture](docs/match-centre/390.png) · [Screenshot context](docs/match-centre/README.md) · [Original delivery plan](PLAN.md)
+
+## Start without credentials
 
 Use Node.js 22 and Bun 1.3.11. Bun manages packages and runs tests. Node runs
 Next.js. No account, database or provider credentials are needed to get started.
@@ -18,19 +27,40 @@ bun run dev
 ```
 
 Plain Next.js serves HTTP. Without a database the home page shows a retry
-option. For the live match, follow the [storage setup](docs/storage.md)
-and [gateway commands](docs/free-cloud-runtime.md#run-locally). The contract
-suite runs the complete stack against an isolated replica without credentials.
+option. For automated coverage with a disposable replica, go to
+[verification](#verification). For interactive play, stop the dev server
+and continue below.
 
 Open [the app](http://localhost:3000) or [the health endpoint](http://localhost:3000/api/health).
 Health returns HTTP 200 with exactly `{"status":"ok"}` and `Cache-Control: no-store`.
 It checks whether the web process can respond. It does not contact MongoDB,
 Redis or any cloud provider.
 
+## Run the live match
+
+After installation and client generation, set `DATABASE_URL` in the current
+shell to an **empty disposable MongoDB replica-set database** with a database
+name. Transactions require a replica set. Use [storage setup](docs/storage.md)
+for details. Set any [optional features](#configuration) in the same shell
+so the gateway and its Next.js child inherit them.
+
+```sh
+bun run prisma db push --skip-generate
+bun run db:seed
+bun run build
+bun build runtime/main.ts runtime/hub.ts --target=node --packages=external --outdir=build --entry-naming='[name].mjs'
+node build/main.mjs
+```
+
+Open [the match](http://localhost:3000) and watch for a new delivery.
+The gateway runs the simulator and both hubs. Local IPC keeps the feed
+working without Redis. In another terminal, run
+`bun run probe http://127.0.0.1:3000` to compare [socket delivery and HTTP history](docs/live-feed.md#delivery-probe).
+
 ## Verification
 
-CI runs the following after the frozen install on pull requests to main and
-pushes to main.
+From a clean checkout after the frozen install, leave application secrets
+unset. Run these checks in order.
 
 ```sh
 bun run db:generate
@@ -66,10 +96,10 @@ when enabled by the corresponding feature.
 | Settings | Expected values when supplied |
 | --- | --- |
 | `DATABASE_URL` | MongoDB or MongoDB SRV URL with a database name |
-| `REDIS_URL` | TLS URL using `rediss://` |
-| `SESSION_SECRET` | At least 32 random characters |
+| `REDIS_URL` | `rediss://` for fanout and [chat limits](docs/fan-chat.md). Local tests also accept `redis://127.0.0.1:<port>`. |
+| `SESSION_SECRET` | At least 32 random characters for [sign-in](docs/email-auth.md) and protected actions |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | All three [Google sign-in settings](docs/google-login.md) together |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Both [Workers AI settings](docs/ball-commentary.md) together on Workers Free |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Both [Workers AI settings](docs/ball-commentary.md) for commentary, summaries, moderation and [Ask classification](docs/ask.md) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Both [wicket alert keys](docs/wicket-push.md) together |
 | `RENDER_EXTERNAL_URL` | Public HTTPS origin used as the Web Push subject |
 
