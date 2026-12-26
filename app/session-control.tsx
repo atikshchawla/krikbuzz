@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useOffline } from "./use-offline";
 import { loginPanel } from "@/lib/login-panel";
 
-const action = "flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-edge px-3 text-sm font-bold text-club hover:bg-wash focus-visible:outline-2 focus-visible:outline-offset-2 min-[370px]:px-4";
+const action = "flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-edge px-2 text-sm font-bold text-club hover:bg-wash focus-visible:outline-2 focus-visible:outline-offset-2 min-[370px]:px-4";
 
 export function SessionControl({ fan }: { fan: { id: string; name: string } | null | undefined }) {
   const offline = useOffline();
@@ -71,14 +71,14 @@ export function SessionControl({ fan }: { fan: { id: string; name: string } | nu
     );
   }
   return (
-    <div className="flex min-w-0 items-center gap-2 pl-2">
+    <div className="flex min-w-0 items-center sm:gap-2">
       <span className="sr-only sm:not-sr-only sm:truncate sm:text-sm sm:font-semibold">
         <span className="sr-only">Signed in as </span>{fan.name}
       </span>
       <button type="button" className={action} onClick={signOut} disabled={pending}>
         {pending ? "Signing out…" : "Sign out"}
       </button>
-      {failed && <p role="alert" className="absolute right-2 top-16 z-20 rounded bg-surface p-3 text-sm text-red-800 shadow">Sign out failed. Please try again.</p>}
+      {failed && <p role="alert" className="absolute right-2 top-16 z-20 rounded bg-surface p-3 text-sm text-danger shadow">Sign out failed. Please try again.</p>}
     </div>
   );
 }

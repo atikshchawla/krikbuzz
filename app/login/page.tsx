@@ -1,3 +1,4 @@
+import { ThemeControl } from "../theme-control";
 import Link from "next/link";
 import { Suspense } from "react";
 import { loginPanel } from "@/lib/login-panel";
@@ -17,15 +18,15 @@ async function GoogleLogin({ searchParams }: Pick<PageProps<"/login">, "searchPa
   if (query.google === "conflict") message = "That email already has an account. Use your original sign-in method.";
   return (
     <div className="mt-6">
-      {message && <p role="status" className="mb-3 text-sm text-slate-700">{message}</p>}
+      {message && <p role="status" className="mb-3 text-sm text-muted">{message}</p>}
       <a
         href={href}
-        className="flex min-h-12 items-center justify-center rounded-lg border border-slate-400 font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+        className="flex min-h-12 items-center justify-center rounded-lg border border-edge font-semibold text-ink hover:bg-wash focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-club"
       >
         Continue with Google
       </a>
-      <div className="mt-5 flex items-center gap-3 text-sm text-slate-600">
-        <span className="h-px flex-1 bg-slate-200" />or use email<span className="h-px flex-1 bg-slate-200" />
+      <div className="mt-5 flex items-center gap-3 text-sm text-muted">
+        <span className="h-px flex-1 bg-line" />or use email<span className="h-px flex-1 bg-line" />
       </div>
     </div>
   );
@@ -33,14 +34,14 @@ async function GoogleLogin({ searchParams }: Pick<PageProps<"/login">, "searchPa
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <main className="grid min-h-svh place-items-center bg-[#eaf3ef] px-4 py-6 text-[#0d3330]">
+    <main className="grid min-h-svh place-items-center bg-canvas px-4 py-6 text-ink">
       <div className="w-full max-w-md">
-        <div className="overflow-hidden rounded-2xl bg-white shadow-lg shadow-emerald-950/10">
-          <header className="relative flex h-24 items-center overflow-hidden bg-[#074540] px-6 text-2xl font-black italic tracking-tight text-white sm:px-9">
-            Krikbuzz Live
+        <div className="overflow-hidden rounded-2xl bg-surface shadow-lg shadow-night/10">
+          <header className="relative flex h-24 items-center overflow-hidden bg-night px-6 text-xl min-[370px]:text-2xl font-black italic tracking-tight text-white sm:px-9">
+            <span className="relative z-10">Krikbuzz Live</span>
             <svg aria-hidden="true" viewBox="0 0 156 96" className="absolute right-0 h-full">
-              <path d="M14 107 98 -9h34L48 107Z M74 107 158 -9h34L108 107Z" fill="#0b6257" />
-              <path d="M20 96 90 0 M60 96 130 0" stroke="#54b99d" strokeWidth="2" />
+              <path d="M14 107 98 -9h34L48 107Z M74 107 158 -9h34L108 107Z" fill="#194690" />
+              <path d="M20 96 90 0 M60 96 130 0" stroke="#79f5d5" strokeWidth="2" />
               <g transform="translate(98 49) rotate(35)">
                 <circle r="34" fill="#bc303e" />
                 <path d="M-34 0a34 34 0 0 1 68 0Q0 20 -34 0" fill="#fb5c57" />
@@ -57,9 +58,12 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
             </Suspense>
           </LoginForm>
         </div>
-        <Link href="/" className="mx-auto mt-3 block w-fit p-3 font-semibold text-[#12655a] hover:underline">
-          Watch as a guest
-        </Link>
+        <div className="mt-3 flex items-center justify-between">
+          <Link href="/" className="p-3 font-semibold text-club hover:underline">
+            Watch as a guest
+          </Link>
+          <ThemeControl />
+        </div>
       </div>
     </main>
   );
