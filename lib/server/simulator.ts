@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { BallEvent, PredictionTarget } from "../contracts";
 import { opening, reduceBall, type Outcome, type Position } from "../t20";
 import { acquireLease, commitDelivery } from "./db/delivery";
-import { readMatch, seedMatch } from "./db/match";
+import { seedMatch } from "./db/match";
 
 function sample(): Outcome {
   const roll = Math.random();
@@ -22,10 +22,7 @@ export async function deliver(
 ) {
   const lease = await acquireLease(db, matchId, owner);
   if (!lease) return null;
-  const { snapshot, game, version } = await readMatch(db, matchId);
-  if (version !== lease.version || snapshot.seq !== lease.seq || game.id !== lease.gameId) {
-    return null;
-  }
+  const { snapshot, game } = lease;
 
   // The public snapshot holds the last score. Private state starts the next innings.
   const before = snapshot.seq === 0 || game.endedAt ? opening : game.state as Position;

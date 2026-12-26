@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import type { BallEvent, Innings, MatchSnapshot } from "@/lib/contracts";
 
 const home = {
@@ -39,21 +39,23 @@ function inning(value: number): Innings {
 }
 
 export function readMatch(db: PrismaClient, matchId: string) {
-  return db.$transaction(async (tx) => {
-    const match = await tx.match.findUniqueOrThrow({ where: { id: matchId } });
-    const game = await tx.game.findUniqueOrThrow({ where: { id: match.currentGameId } });
-    const { home, away, predictionTarget, score } = game;
-    const innings = inning(game.innings);
-    const snapshot: MatchSnapshot = {
-      matchId, gameId: game.id, seq: match.seq, innings, score,
-      battingTeam: innings === 1 ? home.name : away.name,
-      bowlingTeam: innings === 1 ? away.name : home.name,
-      predictionTarget: predictionTarget && {
-        ...predictionTarget, innings: inning(predictionTarget.innings),
-      },
-    };
-    return { snapshot, game, version: match.version };
-  });
+  return db.$transaction((tx) => readMatchInTransaction(tx, matchId));
+}
+
+export async function readMatchInTransaction(tx: Prisma.TransactionClient, matchId: string) {
+  const match = await tx.match.findUniqueOrThrow({ where: { id: matchId } });
+  const game = await tx.game.findUniqueOrThrow({ where: { id: match.currentGameId } });
+  const { home, away, predictionTarget, score } = game;
+  const innings = inning(game.innings);
+  const snapshot: MatchSnapshot = {
+    matchId, gameId: game.id, seq: match.seq, innings, score,
+    battingTeam: innings === 1 ? home.name : away.name,
+    bowlingTeam: innings === 1 ? away.name : home.name,
+    predictionTarget: predictionTarget && {
+      ...predictionTarget, innings: inning(predictionTarget.innings),
+    },
+  };
+  return { snapshot, game, version: match.version };
 }
 
 // The caller captures through from a committed snapshot before starting replay.

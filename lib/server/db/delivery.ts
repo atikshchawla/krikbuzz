@@ -1,3 +1,4 @@
+import { readMatchInTransaction } from "./match";
 import type { Game, Prisma, PrismaClient } from "@prisma/client";
 import { update, writeTransaction, type MongoUpdate } from "./transaction";
 import { ObjectId } from "bson";
@@ -6,17 +7,17 @@ import type { BallEvent, PredictionTarget } from "@/lib/contracts";
 export function acquireLease(db: PrismaClient, matchId: string, owner: string) {
   return writeTransaction(db, async (tx) => {
     const now = new Date();
-    const acquired = await tx.match.updateMany({
-      where: { id: matchId, OR: [{ leaseOwner: owner }, { leaseUntil: { lte: now } }] },
-      data: {
-        leaseOwner: owner,
-        leaseUntil: new Date(now.getTime() + 10_000),
-        version: { increment: 1 },
+    const acquired = await update(tx, "Match", [{
+      q: { _id: matchId, $or: [{ leaseOwner: owner }, { leaseUntil: { $lte: { $date: now.toISOString() } } }] },
+      u: {
+        $set: { leaseOwner: owner, leaseUntil: { $date: new Date(now.getTime() + 10_000).toISOString() } },
+        $inc: { version: 1 },
       },
-    });
-    if (!acquired.count) return null;
-    const match = await tx.match.findUniqueOrThrow({ where: { id: matchId } });
-    return { matchId, owner, version: match.version, seq: match.seq, gameId: match.currentGameId };
+    }]);
+    if (!acquired) return null;
+    // Capture reducer inputs under the same fence, before releasing the Match write.
+    const { snapshot, game, version } = await readMatchInTransaction(tx, matchId);
+    return { matchId, owner, version, seq: snapshot.seq, gameId: game.id, snapshot, game };
   });
 }
 
