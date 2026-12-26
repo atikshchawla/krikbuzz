@@ -1,3 +1,5 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { Scorecard } from "@/app/scorecard";
 import { expect, test } from "bun:test";
 import type { BallEvent } from "@/lib/contracts";
 import { advanceFeed, feedSize, initialFeed } from "@/lib/live-feed";
@@ -65,4 +67,21 @@ test("full replay retains opening runs across overs, then separates the chase an
   const next = advanceFeed(feed, { ...history[0], seq: feed.seq + 1, gameId: "two" })!;
   expect(next.scorecard[2]).toBeUndefined();
   expect(next.scorecard[1]?.partnership).toMatchObject({ runs: 4, legalBalls: 1 });
+});
+
+test("the scorecard distinguishes active, broken and final stands without guessing the next pair", () => {
+  const render = (outcomes: Outcome[]) => renderToStaticMarkup(<Scorecard feed={play(outcomes).feed} />);
+  expect(render([])).not.toContain("partnership");
+  const live = render([{ batRuns: 4, noBalls: 1 }]);
+  for (const text of ["Current partnership", "5 runs", "0 legal balls", "4 (1)", "0 (0)", "Extras 1"]) {
+    expect(live).toContain(text);
+  }
+  const broken = render([{ dismissal: "bowled" }]);
+  expect(broken).toContain("Last partnership");
+  expect(broken).toContain("1 legal ball");
+  expect(broken).not.toContain("Current partnership");
+  expect(render(Array(120).fill({}))).toContain("Final partnership");
+  const finished = render([...Array(10).fill({ dismissal: "bowled" }), { wides: 1 }]);
+  expect(finished.match(/Final partnership/g)).toHaveLength(2);
+  expect(finished).not.toContain("Current partnership");
 });
