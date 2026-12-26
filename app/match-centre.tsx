@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState, type ComponentType } from "react";
 import type { BallEvent } from "@/lib/contracts";
 import type { Feed } from "@/lib/live-feed";
+import styles from "./delivery.module.css";
 import { Scoreboard } from "./scoreboard";
 import { PredictionsPanel } from "./predictions-panel";
 import { ChatPanel } from "./chat-panel";
@@ -41,7 +42,7 @@ function Marker({ ball }: { ball: BallEvent }) {
   );
 }
 
-function Over({ balls }: { balls: BallEvent[] }) {
+function Over({ balls, cue }: { balls: BallEvent[]; cue?: number }) {
   const attempts = balls.filter((ball) => ball.over === balls[0].over).reverse();
   const runs = attempts.reduce((total, ball) => total + outcome(ball).runs, 0);
   const legal = attempts.filter((ball) => !ball.extras.wides && !ball.extras.noBalls).length;
@@ -52,7 +53,11 @@ function Over({ balls }: { balls: BallEvent[] }) {
         <p className="text-sm font-medium text-muted">{runs} {runs === 1 ? "run" : "runs"}</p>
       </div>
       <div className="flex flex-wrap gap-0.5 min-[350px]:gap-1.5">
-        {attempts.map((ball) => <Marker key={ball.seq} ball={ball} />)}
+        {attempts.map((ball) => (
+          <span key={ball.seq} className={ball.seq === cue ? styles.marker : undefined}>
+            <Marker ball={ball} />
+          </span>
+        ))}
         {Array.from({ length: 6 - legal }, (_, i) => (
           <span key={i} aria-hidden="true" className="size-8 rounded-full border border-dashed border-edge sm:size-9" />
         ))}
@@ -61,7 +66,7 @@ function Over({ balls }: { balls: BallEvent[] }) {
   );
 }
 
-function BallList({ balls, matchId }: { balls: BallEvent[]; matchId: string }) {
+function BallList({ balls, matchId, cue }: { balls: BallEvent[]; matchId: string; cue?: number }) {
   const { lines, status } = useCommentary(matchId, balls[0]?.seq ?? 0);
   const [highlights, setHighlights] = useState(false);
   const visible = highlights ? balls.filter((ball) => outcome(ball).special) : balls;
@@ -89,7 +94,7 @@ function BallList({ balls, matchId }: { balls: BallEvent[]; matchId: string }) {
       )}
       <ol className="divide-y divide-line">
         {visible.map((ball) => (
-          <li key={ball.seq} className="flex items-center gap-2.5 px-4 py-4 first:bg-wash sm:gap-4 sm:px-6">
+          <li key={ball.seq} className={`flex items-center gap-2.5 px-4 py-4 first:bg-wash sm:gap-4 sm:px-6 ${ball.seq === cue ? styles.row : ""}`}>
             <span className="w-8 shrink-0 text-sm font-semibold text-muted tabular-nums"
               aria-label={`Over ${ball.over}, attempt ${ball.attempt}`}>
               {ball.over - 1}.{ball.attempt}
@@ -140,25 +145,24 @@ function Navigation({ active, desktop = false }: { active: string; desktop?: boo
 }
 
 export function MatchCentre({ initial }: { initial: Feed }) {
-  const { feed, status, updated, offline } = useLiveFeed(initial);
+  const { feed, status, updated, offline, delivery: latest } = useLiveFeed(initial);
   const requested = useSearchParams().get("panel");
   const selected = offline ? panels[0] : panels.find(({ id }) => id === requested);
   const { id, Component } = selected ?? panels[0];
-  const latest = feed.balls[0];
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-2 pb-8 sm:gap-4 sm:px-8 sm:pt-6 lg:grid-cols-[minmax(0,0.93fr)_minmax(0,1.07fr)] lg:gap-5">
       <div className="contents lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col lg:gap-4 lg:[@media(max-height:540px)]:static lg:[@media(max-height:540px)]:max-h-none">
-        <Scoreboard feed={feed} status={status} />
+        <Scoreboard feed={feed} status={status} delivery={latest} />
         {offline ? (
           <p role="status" className="bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:rounded-xl">
             Score may be out of date. {updated && "Last updated " + new Date(updated).toLocaleString()}
           </p>
         ) : <Navigation active={selected?.id ?? "feed"} />}
         <div className={`min-h-0 space-y-2 sm:space-y-4 lg:block lg:overflow-y-auto lg:[scrollbar-width:thin] lg:[scrollbar-color:var(--color-edge)_transparent] lg:rounded-2xl ${selected ? "hidden" : ""}`}>
-          <Over balls={feed.balls} />
+          <Over balls={feed.balls} cue={latest?.seq} />
           {!offline && <WicketAlerts />}
           {!offline && <InningsSummaries key={feed.gameId} feed={feed} />}
-          <BallList key={feed.matchId} matchId={feed.matchId} balls={feed.balls} />
+          <BallList cue={latest?.seq} key={feed.matchId} matchId={feed.matchId} balls={feed.balls} />
         </div>
       </div>
       <div className={`min-w-0 gap-4 lg:grid ${selected ? "" : "hidden"}`}>
@@ -166,7 +170,7 @@ export function MatchCentre({ initial }: { initial: Feed }) {
         <Component feed={feed} status={status} />
       </div>
       <p className="sr-only" aria-live="polite" aria-atomic="true">
-        {latest && outcome(latest).special && `${latest.striker}, ${outcome(latest).text}. ${feed.score.runs} for ${feed.score.wickets}.`}
+        {latest && outcome(latest).special && `${latest.wicket?.player ?? latest.striker}, ${outcome(latest).text.replace(/!$/, "")}. ${feed.score.runs} for ${feed.score.wickets}.`}
       </p>
     </div>
   );

@@ -202,3 +202,36 @@ Atlas latency remain unverified.
 Restore the previous runtime and web build together to roll back. This
 removes the live UI and returns the gateway to its earlier transport probe.
 No database schema or environment variable changes are required.
+
+## Live delivery feedback
+
+The server snapshot and replay history render without a cue. Sequence
+checks happen first, so duplicate frames cannot restart the cue. Accepted
+deliveries update the score immediately, independently of clock sampling.
+
+On visible socket open and each return to a visible tab, the client requests
+same-origin `/api/health` once without caching. The runtime sets
+`X-Runtime-Time` after the request starts and before the response arrives.
+A ball must be newer than that server timestamp. This excludes even a recent
+replay from before open or tab return, without comparing device wall time
+to server time.
+
+The minimum possible age is the runtime stamp plus monotonic time since
+receipt, minus the ball timestamp. The maximum adds the full round trip.
+Only an interval wholly inside [0, 2000) ms qualifies. Missing, pending,
+failed or slow (over 1000 ms) samples leave cues off until the next sample.
+An early live ball can therefore be silent. The gateway and scorer must
+share a clock. Hiding the tab or retiring the socket invalidates the sample.
+
+Only the current delivery can light up the score, over marker and feed row.
+A four, six or wicket also gets a decorative badge and one polite announcement.
+The cue expires after 1.8 seconds or clears on a subsequent ball, visibility
+change or disconnect. It never enters the cached scorecard. Reduced motion
+keeps the badge and highlights static.
+
+For a local check, mock the health timestamp and socket. Replay old balls and inspect
+the score and empty live region. Send a current boundary, repeat its sequence
+after expiry and check that the badge stays gone. Repeat with reduced motion
+and confirm the scoreboard height stays fixed and the feed filters work.
+
+[Desktop six](images/delivery-desktop.png) · [Mobile wicket](images/delivery-mobile.png)
