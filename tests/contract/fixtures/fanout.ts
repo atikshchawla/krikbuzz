@@ -19,6 +19,8 @@ async function until(check: () => boolean | Promise<boolean>, timeout = 5000) {
 const matchId = "fanout";
 const ball = (seq: number) => ({ type: "ball", matchId, seq, innings: 1, timestamp: new Date().toISOString() } as BallEvent);
 const history = [ball(1)];
+let reading = false;
+const release = Promise.withResolvers<void>();
 // Exercise the real paginated reader against an in-memory committed history.
 Object.assign(globalThis, { krikbuzzDb: {
   match: {
@@ -26,8 +28,14 @@ Object.assign(globalThis, { krikbuzzDb: {
     findMany: async () => [{ id: matchId, seq: history.length }],
   },
   ball: {
-    findMany: async ({ where }: { where: { seq: { gt: number; lte: number } } }) =>
-      history.slice(where.seq.gt, where.seq.lte).map(b => ({ ...b, innings: 1, timestamp: new Date(b.timestamp) })),
+    findMany: async ({ where }: { where: { seq: { gt: number; lte: number } } }) => {
+      if (where.seq.gt === 13 || (where.seq.gt === 0 && where.seq.lte === 15)) {
+        reading = true;
+        await release.promise;
+        throw new Error("replay interrupted");
+      }
+      return history.slice(where.seq.gt, where.seq.lte).map(b => ({ ...b, innings: 1, timestamp: new Date(b.timestamp) }));
+    },
   },
 } });
 
@@ -203,6 +211,26 @@ try {
   await until(() => replacement.events.length === 4);
   assert.deepEqual(replacement.events.slice(2), extra.slice(0, 2));
   assert.equal(sent.slice(boundary).match(/\r\npublish\r\n/gi)?.length, 1);
+  // Rejoin both hubs during Redis cooldown. Hold gap repair until the
+  // delayed live copy has already filled the hole on every connection.
+  const storm = await Promise.all(Array.from({ length: 50 }, () => join(8)));
+  assert.equal(new Set(storm.map(v => v.hub)).size, 2);
+  await until(() => storm.every(v => v.events.length >= 5));
+  history.push(ball(14), ball(15));
+  hubs.publish(history[14]);
+  hubs.publish(history[14]);
+  await until(() => reading);
+  hubs.publish(history[13]);
+  await until(() => storm.every(v => v.events.length >= 7));
+  // Neither hub has ball 1 in its live tail. These viewers still need storage.
+  const blocked = await Promise.all([join(0), join(0)]);
+  const closed = blocked.map(v => once(v.ws, "close"));
+  release.resolve();
+  for (const [code] of await Promise.all(closed)) assert.equal(code, 1011);
+  history.push(ball(16));
+  hubs.publish(history[15]);
+  await until(() => storm.every(v => v.events.length >= 8 || v.ws.readyState !== WebSocket.OPEN));
+  for (const v of storm) assert.deepEqual(v.events, history.slice(8));
   console.log({ redisReceipts: hubs.receipts(), fallbackCopies: hubs.fallbacks() });
 } finally {
   for (const ws of sockets) ws.terminate();

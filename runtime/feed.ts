@@ -10,12 +10,12 @@ export type FeedMessage =
   | LiveEvent
   | { type: "head"; matchId: string; seq: number }
   | { type: "page"; matchId: string; balls: BallEvent[] }
-  | { type: "unavailable"; matchId: string };
+  | { type: "unavailable"; matchId: string; since?: number };
 
 type Send = (message: FeedMessage) => void;
 
 export function createFeed() {
-  const readers = new Map<string, Set<Send>>();
+  const readers = new Map<string, Map<Send, symbol>>();
   const pages = new Map<string, Promise<BallEvent[]>>();
 
   // Next's admin writer runs in a different process. One indexed projection
@@ -29,7 +29,7 @@ export function createFeed() {
         where: { id: { in: [...readers.keys()] } }, select: { id: true, seq: true },
       });
       for (const { id: matchId, seq } of matches) {
-        for (const send of readers.get(matchId) ?? []) send({ type: "head", matchId, seq });
+        for (const send of readers.get(matchId)?.keys() ?? []) send({ type: "head", matchId, seq });
       }
     } catch {
       console.error("Live sequence check failed");
@@ -48,15 +48,23 @@ export function createFeed() {
   async function receive(send: Send, request: FeedRequest) {
     const { matchId } = request;
     if (request.type === "leave") return leave(send, matchId);
+    // A hub may leave and rejoin while its previous storage read is in flight.
+    const room = readers.get(matchId) ?? new Map<Send, symbol>();
+    if (request.type === "watch") {
+      readers.set(matchId, room);
+      room.set(send, Symbol());
+    }
+    const watch = room.get(send);
+    if (!watch) return;
+    function reply(message: FeedMessage) {
+      if (room.get(send) === watch) send(message);
+    }
     try {
       if (request.type === "watch") {
-        const room = readers.get(matchId) ?? new Set<Send>();
-        readers.set(matchId, room);
-        room.add(send);
         const match = await getDb().match.findUniqueOrThrow({
           where: { id: matchId }, select: { seq: true },
         });
-        send({ type: "head", matchId, seq: match.seq });
+        reply({ type: "head", matchId, seq: match.seq });
       } else if (request.type === "read") {
         const { since, through } = request;
         const key = JSON.stringify([matchId, since, through]);
@@ -67,14 +75,14 @@ export function createFeed() {
           if (pages.size > 16) pages.delete(pages.keys().next().value!);
         }
         try {
-          send({ type: "page", matchId, balls: await page });
+          reply({ type: "page", matchId, balls: await page });
         } catch (error) {
-          pages.delete(key);
+          if (pages.get(key) === page) pages.delete(key);
           throw error;
         }
       }
     } catch {
-      send({ type: "unavailable", matchId });
+      reply({ type: "unavailable", matchId, since: request.type === "read" ? request.since : undefined });
     }
   }
 
