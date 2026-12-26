@@ -62,7 +62,13 @@ function createRoom(matchId: string) {
     },
     receive(message: FeedMessage) {
       if (message.type === "unavailable") {
-        for (const client of viewers.keys()) client.close(1011, "Feed unavailable");
+        // The live tail may already have overtaken a failed replay.
+        if (message.since !== undefined) pending.delete(message.since);
+        for (const [client, cursor] of viewers) {
+          if (message.since === undefined || cursor === message.since) {
+            client.close(1011, "Feed unavailable");
+          }
+        }
         return;
       }
       if (message.type === "page") {

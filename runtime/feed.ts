@@ -10,7 +10,7 @@ export type FeedMessage =
   | LiveEvent
   | { type: "head"; matchId: string; seq: number }
   | { type: "page"; matchId: string; balls: BallEvent[] }
-  | { type: "unavailable"; matchId: string };
+  | { type: "unavailable"; matchId: string; since?: number };
 
 type Send = (message: FeedMessage) => void;
 
@@ -82,7 +82,7 @@ export function createFeed() {
         }
       }
     } catch {
-      reply({ type: "unavailable", matchId });
+      reply({ type: "unavailable", matchId, since: request.type === "read" ? request.since : undefined });
     }
   }
 
