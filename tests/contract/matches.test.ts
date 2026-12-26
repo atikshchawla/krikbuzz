@@ -283,6 +283,10 @@ test("Ask protects the route, answers through the stored sequence and refuses fo
   expect(await response.json()).toEqual({
     answer: "Ari Shah leads with 4 runs.", sourceSeq: 1,
   });
+  const context = response.headers.get("X-Ask-Context");
+  expect(context).toBeTruthy();
+  const follow = await ask("And in the second innings?", { ...bearer, "X-Ask-Context": context! });
+  expect(await follow.json()).toEqual({ answer: "No deliveries recorded for innings 2 yet.", sourceSeq: 1 });
   const fallback = await ask("Who scored the most runs?", bearer);
   expect(await fallback.json()).toEqual({
     answer: "Ari Shah leads with 4 runs.", sourceSeq: 1, aiUnavailable: true,

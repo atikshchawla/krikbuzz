@@ -8,3 +8,10 @@ export const suggestions = {
   bowlingFigures: "Bowling figures?",
   compareInnings: "Compare innings",
 } as const;
+
+export function followUps(context: string | null, recorded: number[]) {
+  if (!context) return [];
+  const scope = context.split(".")[1];
+  return recorded.filter(number => String(number) !== scope)
+    .map(number => number === 1 ? "And in the first innings?" : "And in the second innings?");
+}

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AskPanel } from "@/app/ask-panel";
+import { followUps } from "@/lib/ask-suggestions";
 import { initialFeed } from "@/lib/live-feed";
 import { opening } from "@/lib/t20";
 
@@ -35,4 +36,11 @@ test("suggestions track available innings and clear when a new game starts", () 
   const reset = panel(initialFeed({ ...snapshot, gameId: "new", innings: 1 }, history));
   expect(reset).not.toContain("Compare innings");
   expect(reset).not.toContain("Latest partnership?");
+});
+
+test("follow-up chips offer only recorded innings outside the previous scope", () => {
+  expect(followUps("topScorer.0.signature", [1, 2])).toEqual(["And in the first innings?", "And in the second innings?"]);
+  expect(followUps("score.2.signature", [1, 2])).toEqual(["And in the first innings?"]);
+  expect(followUps("extras.1.signature", [1])).toEqual([]);
+  expect(followUps(null, [1, 2])).toEqual([]);
 });
