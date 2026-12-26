@@ -12,23 +12,24 @@ const { PORT, DATABASE_URL, CLOUDFLARE_ACCOUNT_ID } = readConfig(process.env);
 // Let the Next child submit one authorized delivery under this gateway's lease.
 const owner = crypto.randomUUID();
 process.env.KRIKBUZZ_SIMULATOR_OWNER = owner;
+const hints = new EventTarget();
 const runtime = await startRuntime({
   port: PORT,
   startSimulator: DATABASE_URL ? async (onBall) => {
     const db = getDb();
     const stop = await startSimulator({
-      db, owner,
+      db, owner, hints,
       onBall(ball) {
         onBall(ball);
         void notifyWicket(db, ball);
       },
     });
     const stopCommentary = CLOUDFLARE_ACCOUNT_ID ? startCommentary(db, publishAuxiliary) : undefined;
-    const stopSummaries = CLOUDFLARE_ACCOUNT_ID ? startSummaries(db, publishAuxiliary) : undefined;
+    const stopSummaries = CLOUDFLARE_ACCOUNT_ID ? startSummaries(db, publishAuxiliary, hints) : undefined;
     return async () => { await Promise.all([stop(), stopCommentary?.(), stopSummaries?.()]); };
   } : undefined,
 });
-const stopSettlement = DATABASE_URL ? startRankedSettlement(getDb(), publishAuxiliary) : undefined;
+const stopSettlement = DATABASE_URL ? startRankedSettlement(getDb(), publishAuxiliary, hints) : undefined;
 console.log(JSON.stringify({ port: runtime.port, gatewayRss: process.memoryUsage.rss() }));
 
 for (const signal of ["SIGTERM", "SIGINT"]) {

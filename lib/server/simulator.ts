@@ -18,7 +18,7 @@ function sample(): Outcome {
 }
 
 export async function deliver(
-  db: PrismaClient, matchId: string, owner: string, outcome = sample(),
+  db: PrismaClient, matchId: string, owner: string, outcome = sample(), hints?: EventTarget,
 ) {
   const lease = await acquireLease(db, matchId, owner);
   if (!lease) return null;
@@ -38,19 +38,25 @@ export async function deliver(
   } else {
     predictionTarget = { gameId, innings: ball.innings, over: ball.over + 1 };
   }
-  return commitDelivery(db, lease, {
+  const event = await commitDelivery(db, lease, {
     ball: { ...ball, timestamp: new Date().toISOString() },
     state: next, predictionTarget, end,
     previousGame: game.endedAt ? game : undefined,
   });
+  if (event && end) {
+    hints?.dispatchEvent(new Event("settlement"));
+    if (end !== "over") hints?.dispatchEvent(new Event("summary"));
+  }
+  return event;
 }
 
 export async function startSimulator({
-  db, matchId = "demo", owner = crypto.randomUUID(), onBall,
+  db, matchId = "demo", owner = crypto.randomUUID(), onBall, hints,
 }: {
   db: PrismaClient;
   matchId?: string;
   owner?: string;
+  hints?: EventTarget;
   onBall?: (ball: BallEvent) => void;
 }) {
   await seedMatch(db, matchId);
@@ -58,7 +64,7 @@ export async function startSimulator({
   // Skip overlapping ticks. Never replay wall-clock time after a pause.
   const timer = setInterval(() => {
     if (pending) return;
-    pending = deliver(db, matchId, owner)
+    pending = deliver(db, matchId, owner, undefined, hints)
       .then((ball) => { if (ball) onBall?.(ball); })
       .catch(() => console.error("Simulator tick failed"))
       .finally(() => { pending = undefined; });
