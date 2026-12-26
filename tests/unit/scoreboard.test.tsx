@@ -44,3 +44,22 @@ test("a first innings shows balls left and no target", () => {
   expect(html).toContain("Reconnecting");
   expect(html).not.toContain("Target");
 });
+
+test("only a live cue adds a decorative boundary or wicket without splitting score text", () => {
+  const latest = {
+    type: "ball" as const, matchId: feed.matchId, gameId: feed.gameId, seq: feed.seq,
+    innings: feed.innings, over: 20, attempt: 5, striker: "Ari", nonStriker: "Dev",
+    bowler: "Tej", timestamp: "2026-01-01T00:00:00Z", batRuns: 4, wicket: null,
+    extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 }, score: feed.score,
+  };
+  const current = { ...feed, balls: [latest] };
+  expect(renderToStaticMarkup(<Scoreboard feed={current} status="Live" />)).not.toContain("FOUR");
+  for (const [ball, label] of [
+    [latest, "FOUR"], [{ ...latest, batRuns: 6 }, "SIX"],
+    [{ ...latest, batRuns: 0, wicket: { player: "Ari", kind: "caught" } }, "WICKET"],
+  ] as const) {
+    const html = renderToStaticMarkup(<Scoreboard feed={{ ...feed, balls: [ball] }} status="Live" delivery={ball} />);
+    expect(html).toContain(label);
+    expect(html).toContain(">151/5</strong>");
+  }
+});

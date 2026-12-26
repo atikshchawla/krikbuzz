@@ -1,0 +1,78 @@
+.badge {
+  position: absolute;
+  top: 12%;
+  right: 5%;
+  width: clamp(4.5rem, 22%, 7rem);
+  display: grid;
+  justify-items: center;
+  padding: .35em 0 .55em;
+  background: var(--accent);
+  border: 2px solid currentColor;
+  border-radius: 18% / 24%;
+  box-shadow: 0 .22em 0 var(--color-night);
+  color: var(--color-white);
+  font-size: clamp(.9rem, 4vw, 1.35rem);
+  font-weight: 950;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -.035em;
+  pointer-events: none;
+  user-select: none;
+  rotate: -5deg;
+}
+
+.badge svg { width: 90%; }
+.four { --accent: var(--background-color-field); }
+.six { --accent: var(--color-six); }
+.wicket { --accent: var(--color-wicket); }
+
+.marker {
+  border-radius: 50%;
+  outline: 2px solid var(--color-club);
+  outline-offset: 1px;
+}
+
+.row { box-shadow: inset 4px 0 var(--color-club); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .score { animation: pulse 650ms ease-out; }
+  .marker { animation: land 320ms ease-out; }
+  .badge { animation: reveal 1800ms ease-out both; }
+  .trace { stroke-dasharray: 1; animation: draw 460ms ease-out; }
+  .drive { animation: skim 460ms ease-out; }
+  .loft { animation: soar 460ms ease-out; }
+  .bails { animation: split 360ms ease-out; }
+}
+
+@keyframes pulse {
+  25% { color: var(--color-signal); transform: translateY(-2px); }
+}
+
+@keyframes land {
+  from { transform: scale(.8); }
+  65% { transform: scale(1.05); }
+}
+
+@keyframes reveal {
+  0%, 100% { opacity: 0; transform: scale(.92); }
+  10%, 84% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+}
+
+@keyframes skim {
+  from { transform: translate(-36px, -9px); }
+  50% { transform: translate(-18px, 12px); }
+}
+
+@keyframes soar {
+  from { transform: translate(-61px, 30px); }
+  50% { transform: translate(-30px, 3px); }
+}
+
+@keyframes split {
+  from { transform: translateY(12px) scaleX(.42); transform-origin: center; }
+  to { transform-origin: center; }
+}
