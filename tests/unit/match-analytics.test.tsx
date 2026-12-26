@@ -1,10 +1,12 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { Scorecard } from "@/app/scorecard";
 import { expect, test } from "bun:test";
 import type { BallEvent } from "@/lib/contracts";
 import { advanceFeed, initialFeed } from "@/lib/live-feed";
 import { opening, reduceBall, type Outcome } from "@/lib/t20";
 
-const home = { name: "Harbour Hawks", players: ["Ari", "Dev", "Sam"] };
-const away = { name: "Summit Foxes", players: Array(11).fill("Rai") };
+const home = { name: "Harbour Hawks", players: Array.from({ length: 11 }, (_, i) => "Ari " + i) };
+const away = { name: "Summit Foxes", players: Array.from({ length: 11 }, (_, i) => "Rai " + i) };
 
 function play(outcomes: Outcome[]) {
   let position = opening;
@@ -46,4 +48,14 @@ test("a winning wide updates the chase alone and a new game clears both series",
   const next = advanceFeed(chase, { ...history[0], gameId: "two", seq: 122 })!;
   expect(next.scorecard[2]).toBeUndefined();
   expect(next.scorecard[1]?.overs).toEqual([history[0].score]);
+});
+
+test("the comparison labels the partial chase and exposes both scores and rates", () => {
+  const history = play([...Array(120).fill({ batRuns: 1 }), { batRuns: 4 }]);
+  const chase = advanceFeed(replay(history.slice(0, 120)), history[120])!;
+  const html = renderToStaticMarkup(<Scorecard feed={chase} />);
+  const panel = html.split("</details>")[0].split("<details")[1] ?? "";
+  for (const value of ["Over by over", home.name, away.name, "6/0", "4/0", "1.0", "0.1", "6.00", "24.00"]) {
+    expect(panel).toContain(value);
+  }
 });
