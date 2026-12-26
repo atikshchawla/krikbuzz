@@ -1,4 +1,4 @@
-const cacheName = "krikbuzz-shell-v1";
+const cacheName = "krikbuzz-shell-v2";
 const shell = "/offline.html";
 
 self.addEventListener("install", (event) => {

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { chooseTheme, themeScript } from "@/lib/theme";
 
@@ -34,3 +35,10 @@ test("a blocked storage write still switches this page and can return to system"
   expect(dataset.theme).toBeUndefined();
 });
 
+test("the self-contained offline scorecard restores the same preference before rendering", () => {
+  const html = readFileSync("public/offline.html", "utf8");
+  const script = html.split("<style>")[0].match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+  expect(firstPaint(script, "dark")).toEqual({ theme: "dark" });
+  expect(firstPaint(script, "light")).toEqual({ theme: "light" });
+  expect(firstPaint(script, null)).toEqual({});
+});
