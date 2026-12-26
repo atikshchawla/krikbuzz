@@ -1,0 +1,68 @@
+import { expect, test } from "bun:test";
+import type { BallEvent } from "@/lib/contracts";
+import { advanceFeed, feedSize, initialFeed } from "@/lib/live-feed";
+import { opening, reduceBall, type Outcome } from "@/lib/t20";
+
+const teams = {
+  home: { name: "Hawks", players: Array.from({ length: 11 }, (_, i) => "H" + i) },
+  away: { name: "Foxes", players: Array.from({ length: 11 }, (_, i) => "F" + i) },
+};
+const start = initialFeed({
+  matchId: "demo", gameId: "one", seq: 0, innings: 1, score: opening.score,
+  battingTeam: teams.home.name, bowlingTeam: teams.away.name, predictionTarget: null,
+}, []);
+
+function play(outcomes: Outcome[]) {
+  let position = opening;
+  let feed = start;
+  const history: BallEvent[] = [];
+  for (const outcome of outcomes) {
+    const { ball, next } = reduceBall(teams, position, outcome);
+    const event: BallEvent = {
+      ...ball, matchId: "demo", gameId: "one", seq: history.length + 1,
+      timestamp: "2026-01-01T00:00:00Z", type: "ball",
+    };
+    history.push(event);
+    feed = advanceFeed(feed, event)!;
+    position = next;
+  }
+  return { feed, history };
+}
+
+test("strike changes preserve contributions and only legal deliveries count for the pair", () => {
+  const { feed } = play([
+    { batRuns: 1 }, { wides: 1 }, { noBalls: 1, batRuns: 4 }, { byes: 1 }, { legByes: 2 },
+  ]);
+  expect(feed.scorecard[1]?.partnership).toEqual({
+    runs: 10, legalBalls: 3, extras: 5, endedByWicket: false,
+    pair: [{ name: "H0", runs: 1, balls: 2 }, { name: "H1", runs: 4, balls: 2 }],
+  });
+});
+
+test("a run out includes the delivery, then both batters start from zero", () => {
+  const { feed, history } = play([{ batRuns: 4 }, { wides: 2, dismissal: "run out" }, { batRuns: 2 }]);
+  const before = advanceFeed(start, history[0])!;
+  const out = advanceFeed(before, history[1])!;
+  expect(before.scorecard[1]?.partnership?.runs).toBe(4);
+  expect(out.scorecard[1]?.partnership).toMatchObject({
+    runs: 6, extras: 2, legalBalls: 1, endedByWicket: true,
+  });
+  expect(feed.scorecard[1]?.partnership).toEqual({
+    runs: 2, extras: 0, legalBalls: 1, endedByWicket: false,
+    pair: [{ name: "H1", runs: 2, balls: 1 }, { name: "H2", runs: 0, balls: 0 }],
+  });
+});
+
+test("full replay retains opening runs across overs, then separates the chase and next game", () => {
+  const { feed, history } = play([{ batRuns: 4 }, ...Array(119).fill({}), { batRuns: 6 }]);
+  expect(feed.scorecard[1]?.partnership).toMatchObject({ runs: 4, legalBalls: 120 });
+  expect(feed.scorecard[2]?.partnership).toMatchObject({ runs: 6, legalBalls: 1 });
+  const first = initialFeed({
+    ...start, score: history[119].score, seq: 120, predictionTarget: null,
+  }, history);
+  expect(first.balls).toHaveLength(feedSize);
+  expect(first.scorecard[1]?.partnership).toEqual(feed.scorecard[1]?.partnership);
+  const next = advanceFeed(feed, { ...history[0], seq: feed.seq + 1, gameId: "two" })!;
+  expect(next.scorecard[2]).toBeUndefined();
+  expect(next.scorecard[1]?.partnership).toMatchObject({ runs: 4, legalBalls: 1 });
+});
