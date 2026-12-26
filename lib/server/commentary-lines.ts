@@ -18,7 +18,11 @@ export function describeDelivery({ batRuns, extras, wicket }: Outcome) {
     const runs = ["", "one", "two", "three", "four", "five", "six"][batRuns] ?? String(batRuns);
     const bat = [runs + (batRuns === 1 ? " run" : " runs") + " off the bat"];
     if (batRuns === 1) bat.push("a single off the bat");
-    if (!parts.length) bat.push(batRuns === 1 ? "a single" : runs);
+    if (!parts.length) {
+      bat.push(batRuns === 1 ? "a single" : runs);
+      if (!wicket) bat.push("they pick up " + runs, "that brings " + runs + " more",
+        "add " + runs + " to the total", "they take " + runs + " off that ball");
+    }
     parts.push(bat);
   }
   if (wicket) {
@@ -26,7 +30,11 @@ export function describeDelivery({ batRuns, extras, wicket }: Outcome) {
       ? wicket.kind : "out";
     parts.push([kind, "a wicket", "the batter is " + kind]);
   }
-  if (!parts.length) parts.push(["a dot ball", "no run", "nothing added"]);
+  if (!parts.length) parts.push(["a dot ball", "no run", "nothing added",
+    "the score stays put", "nothing off that delivery", "no runs added"]);
+  if (!wicket && !batRuns && parts.length === 1 && parts[0].length === 2) {
+    parts[0].push("that's " + parts[0][0]);
+  }
   const alternatives = parts.reduce(
     (lines, group) => lines.flatMap((line) => group.map((phrase) => line + " and " + phrase)),
   ).map((line) => {
@@ -41,19 +49,25 @@ type Facts = ReturnType<typeof describeDelivery>;
 export async function writeLines(inputs: Facts[], generate: typeof generateText) {
   const reply = await generate({
     purpose: "commentary",
-    system: 'For each id choose ONE complete cricket commentary line from its alternatives. Copy it exactly. Never combine lines. Return only a JSON array. Example: [{"id":1,"text":"No run."},{"id":2,"text":"Four!"}]',
+    system: 'For each id choose the three most natural, varied cricket lines (all if fewer). Return only a JSON array with distinct 1-based positions in that id’s alternatives. Example: [{"id":1,"picks":[2,1,3]}]',
     prompt: JSON.stringify(inputs.map(({ alternatives }, i) => ({ id: i + 1, alternatives }))),
     maxTokens: 40 * inputs.length,
   });
-  const lines = new Map<string, string>();
+  const lines = new Map<string, string[]>();
   const rows = JSON.parse(reply);
   if (!Array.isArray(rows)) return lines;
   for (const [i, { key, alternatives }] of inputs.entries()) {
     const matches = rows.filter((row) => row?.id === i + 1);
-    const raw = matches[0]?.text;
-    const text = typeof raw === "string" ? raw.trim() : "";
-    if (matches.length === 1 && alternatives.includes(text) && text.length <= 100) {
-      lines.set(key, text);
+    if (matches.length !== 1 || Object.keys(matches[0]).length !== 2) continue;
+    const { picks, text } = matches[0];
+    // Accept the previous exact-copy response during rollout.
+    if (typeof text === "string" && alternatives.includes(text.trim()) && text.trim().length <= 100) {
+      lines.set(key, [text.trim()]);
+    } else if (Array.isArray(picks) && picks.length === Math.min(3, alternatives.length)
+      && new Set(picks).size === picks.length
+      && picks.every((n) => Number.isInteger(n) && n >= 1 && n <= alternatives.length)) {
+      const selected = picks.map((n) => alternatives[n - 1]);
+      if (selected.every((line) => line.length <= 100)) lines.set(key, selected);
     }
   }
   return lines;

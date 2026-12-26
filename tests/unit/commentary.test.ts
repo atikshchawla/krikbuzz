@@ -10,7 +10,7 @@ test("Granite boundary lines with trailing spaces are stored in canonical form",
   const responses = ["No run.", "A single.", "Two runs off the bat.", "Four! ", "Six! "];
   const lines = await writeLines(inputs, async () =>
     JSON.stringify(responses.map((text, i) => ({ id: i + 1, text }))));
-  expect([...lines.values()]).toEqual(["No run.", "A single.", "Two runs off the bat.", "Four!", "Six!"]);
+  expect([...lines.values()].flat()).toEqual(["No run.", "A single.", "Two runs off the bat.", "Four!", "Six!"]);
 });
 
 test("Granite receives complete alternatives and joined synonyms are rejected", async () => {
@@ -34,7 +34,7 @@ test("independent IDs keep valid lines and reject inventions, wrong outcomes and
     const result = await writeLines([dot, four], async () => JSON.stringify([
       { id: 2, text }, { id: 1, text: "A dot ball." },
     ]));
-    expect([...result]).toEqual([[dot.key, "A dot ball."]]);
+    expect([...result]).toEqual([[dot.key, ["A dot ball."]]]);
   }
   expect((await writeLines([four], async () => '[{"id":1,"text":"Four!"},{"id":1,"text":"Four!"}]')).size).toBe(0);
 });
@@ -51,5 +51,41 @@ test("a no-ball single, wide, leg bye and wicket cannot share an ordinary run li
     expect(prompt).not.toContain("Dev Rai");
     return JSON.stringify(texts.map((text, i) => ({ id: i + 1, text })));
   });
-  expect([...lines.values()]).toEqual(texts);
+  expect([...lines.values()].flat()).toEqual(texts);
+});
+
+test("one bounded batch selects three distinct complete lines for each common outcome", async () => {
+  const inputs = [0, 1, 2, 4, 6].map((batRuns) => describeDelivery({ ...ordinary, batRuns }));
+  const lines = await writeLines(inputs, async ({ maxTokens }) => {
+    expect(maxTokens).toBeLessThanOrEqual(200);
+    return JSON.stringify(inputs.map((_, i) => ({ id: i + 1, picks: [3, 1, 4] })));
+  });
+  expect(lines.get(dot.key)).toEqual(["Nothing added.", "A dot ball.", "The score stays put."]);
+  expect(lines.size).toBe(5);
+});
+
+test("malformed picks cannot contaminate an independent selection", async () => {
+  for (const picks of [[1, 1, 2], [1, 2], [0, 1, 2], [1, 2, 99], [1, "2", 3], [1, 2.1, 3],
+    [1, 2, 3, 4], null, "Four!", {}]) {
+    const lines = await writeLines([dot, four], async () => JSON.stringify([
+      { id: 1, picks }, { id: 2, picks: [1, 2, 3] },
+    ]));
+    expect([...lines.keys()]).toEqual([four.key]);
+  }
+  const row = { id: 1, picks: [1, 2, 3] };
+  for (const rows of [[row, row], [{ ...row, text: "No run." }], [{ ...row, id: "1" }], row]) {
+    expect((await writeLines([dot], async () => JSON.stringify(rows))).size).toBe(0);
+  }
+});
+
+test("even a full batch of compound outcomes fits the shared input limit", async () => {
+  const inputs = Array.from({ length: 12 }, (_, i) => describeDelivery({
+    batRuns: i + 1, extras: { ...ordinary.extras, noBalls: 1 },
+    wicket: { player: "Dev Rai", kind: "run out" },
+  }));
+  await writeLines(inputs, async ({ prompt, system, maxTokens }) => {
+    expect(Buffer.byteLength(prompt + system)).toBeLessThanOrEqual(8192);
+    expect(maxTokens).toBeLessThanOrEqual(512);
+    return "[]";
+  });
 });

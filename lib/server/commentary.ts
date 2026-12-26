@@ -48,6 +48,21 @@ async function claim(db: PrismaClient, owner: string, now: Date) {
   return db.job.findMany({ where: { id: { in: ids.map((id) => id.$oid) }, leaseOwner: owner } });
 }
 
+// Keep serialized pools invisible to older workers, which publish text verbatim.
+const poolKey = (key: string) => "variants/v1/" + key;
+
+function readPool(text: string | null | undefined, alternatives: string[]): string[] | undefined {
+  if (!text) return;
+  try {
+    const pool = JSON.parse(text);
+    if (Array.isArray(pool) && pool.length >= 1 && pool.length <= 3
+      && new Set(pool).size === pool.length
+      && pool.every((line) => alternatives.includes(line) && line.length <= 100)) return pool;
+  } catch {
+    // A corrupt entry is a cache miss.
+  }
+}
+
 export async function runCommentary(
   db: PrismaClient, publish: Publish, generate = generateText, clock = Date.now,
 ) {
@@ -60,18 +75,36 @@ export async function runCommentary(
   });
   const facts = new Map(balls.map((ball) => [ball.id, describeDelivery(ball)]));
   const distinct = new Map([...facts.values()].map((input) => [input.key, input]));
-  const cache = await db.commentaryTemplate.findMany({ where: { id: { in: [...distinct.keys()] } } });
-  const lines = new Map(cache.map((row) => [row.id, row.text]));
-  for (const row of cache) if (row.text || row.retryAt > now) distinct.delete(row.id);
-  if (distinct.size) {
-    const written = await writeLines([...distinct.values()], generate).catch(() => new Map<string, string>());
-    for (const id of distinct.keys()) lines.set(id, written.get(id) ?? null);
+  const ids = [...distinct.keys()].flatMap((key) => [key, poolKey(key)]);
+  const cache = await db.commentaryTemplate.findMany({ where: { id: { in: ids } } });
+  const rows = new Map(cache.map((row) => [row.id, row]));
+  const lines = new Map<string, string[]>();
+  for (const [key, { alternatives }] of distinct) {
+    const row = rows.get(poolKey(key));
+    const pool = readPool(row?.text, alternatives);
+    if (pool) {
+      lines.set(key, pool);
+      distinct.delete(key);
+      continue;
+    }
+    const legacy = rows.get(key);
+    if (legacy?.text && alternatives.includes(legacy.text) && legacy.text.length <= 100) {
+      lines.set(key, [legacy.text]);
+    }
+    if ((row && row.retryAt > now) || (legacy && !legacy.text && legacy.retryAt > now)) {
+      distinct.delete(key);
+    }
   }
+  const written = distinct.size
+    ? await writeLines([...distinct.values()], generate).catch(() => new Map<string, string[]>())
+    : new Map<string, string[]>();
+  for (const [key, pool] of written) lines.set(key, pool);
 
   const events: Line[] = [];
   const completedAt = new Date(clock());
   const inserts = balls.flatMap((ball) => {
-    const text = lines.get(facts.get(ball.id)!.key);
+    const pool = lines.get(facts.get(ball.id)!.key);
+    const text = pool?.[(ball.seq - 1) % pool.length];
     if (!text) return [];
     events.push({ type: "commentary", matchId: ball.matchId, ballSeq: ball.seq, text });
     return [{ ballId: ball.id, text, model, createdAt: completedAt }];
@@ -97,9 +130,9 @@ export async function runCommentary(
     if (distinct.size) {
       const retryAt = { $date: new Date(+completedAt + 60_000).toISOString() };
       const templates = [...distinct.keys()].map((id) => {
-        const text = lines.get(id);
+        const text = JSON.stringify(written.get(id));
         return {
-          q: { _id: id }, upsert: true,
+          q: { _id: poolKey(id) }, upsert: true,
           u: { $set: text ? { text, retryAt } : { retryAt } },
         };
       });
