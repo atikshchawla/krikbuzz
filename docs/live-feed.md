@@ -202,3 +202,26 @@ Atlas latency remain unverified.
 Restore the previous runtime and web build together to roll back. This
 removes the live UI and returns the gateway to its earlier transport probe.
 No database schema or environment variable changes are required.
+
+## Live delivery feedback
+
+The server snapshot and replay history render without a cue. The socket
+applies every accepted delivery immediately. To qualify for visual feedback,
+the ball timestamp must follow socket open and the most recent return to a
+visible tab. It must be less than two seconds old and not in the future.
+Sequence checks happen first, so duplicate frames cannot restart the cue.
+The wire format has no replay flag. The time check assumes aligned clocks.
+Skew can suppress a live cue or make recent history appear fresh.
+
+Only the current delivery can light up the score, over marker and feed row.
+A four, six or wicket also gets a decorative badge and one polite announcement.
+The cue expires after 1.8 seconds or clears on a subsequent ball, visibility
+change or disconnect. It never enters the cached scorecard. Reduced motion
+keeps the badge and highlights static.
+
+For a local check, replay several old balls through a mock socket and inspect
+the score and empty live region. Send a current boundary, repeat its sequence
+after expiry and check that the badge stays gone. Repeat with reduced motion
+and confirm the scoreboard height stays fixed and the feed filters work.
+
+[Desktop six](images/delivery-desktop.png) · [Mobile wicket](images/delivery-mobile.png)
