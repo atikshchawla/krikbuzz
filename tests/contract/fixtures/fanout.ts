@@ -82,8 +82,10 @@ async function join(since: number) {
   const events: LiveEvent[] = [];
   const times: number[] = [];
   ws.on("message", data => {
+    const event = JSON.parse(data.toString());
+    if (event.type === "viewers") return;
     times.push(Date.now());
-    events.push(JSON.parse(data.toString()));
+    events.push(event);
   });
   const [response] = await once(ws, "upgrade");
   return { events, times, hub: response.headers["x-runtime-hub"], ws };

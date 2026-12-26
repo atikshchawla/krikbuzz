@@ -2,8 +2,9 @@
 
 import { useEffect, useEffectEvent } from "react";
 import type { BallEvent, LiveEvent } from "@/lib/contracts";
+import type { ViewerCount } from "@/runtime/feed";
 
-type Auxiliary = Exclude<LiveEvent, BallEvent>;
+type Auxiliary = Exclude<LiveEvent, BallEvent> | ViewerCount;
 type Notice = Auxiliary | { type: "open"; matchId: string };
 
 const channel = new EventTarget();

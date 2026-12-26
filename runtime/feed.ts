@@ -2,11 +2,15 @@ import { getDb } from "../lib/server/db/client";
 import { readBalls } from "../lib/server/db/match";
 import type { BallEvent, LiveEvent, LiveQuery } from "../lib/contracts";
 
+export type ViewerCount = { type: "viewers"; matchId: string; count: number };
+
 export type FeedRequest =
+  | { type: "size"; matchId: string; count: number }
   | { type: "watch" | "leave"; matchId: string }
   | ({ type: "read"; through: number } & LiveQuery);
 
 export type FeedMessage =
+  | ViewerCount
   | LiveEvent
   | { type: "head"; matchId: string; seq: number }
   | { type: "page"; matchId: string; balls: BallEvent[] }
@@ -15,8 +19,23 @@ export type FeedMessage =
 type Send = (message: FeedMessage) => void;
 
 export function createFeed() {
-  const readers = new Map<string, Map<Send, symbol>>();
+  type Room = Map<Send, { count: number }>;
+  const readers = new Map<string, Room>();
   const pages = new Map<string, Promise<BallEvent[]>>();
+  const updates = new Map<string, NodeJS.Timeout>();
+
+  // Coalesce bursts, including a leave and join with the same net count.
+  function changed(matchId: string) {
+    if (updates.has(matchId)) return;
+    updates.set(matchId, setTimeout(() => {
+      updates.delete(matchId);
+      const room = readers.get(matchId);
+      if (!room) return;
+      let count = 0;
+      for (const hub of room.values()) count += hub.count;
+      for (const send of room.keys()) send({ type: "viewers", matchId, count });
+    }, 75).unref());
+  }
 
   // Next's admin writer runs in a different process. One indexed projection
   // covers all active matches, even if its commit is the last one for a while.
@@ -41,21 +60,32 @@ export function createFeed() {
 
   function leave(send: Send, matchId: string) {
     const room = readers.get(matchId);
-    room?.delete(send);
-    if (!room?.size) readers.delete(matchId);
+    if (!room?.delete(send)) return;
+    if (room.size) changed(matchId);
+    else {
+      readers.delete(matchId);
+      clearTimeout(updates.get(matchId));
+      updates.delete(matchId);
+    }
   }
 
   async function receive(send: Send, request: FeedRequest) {
     const { matchId } = request;
     if (request.type === "leave") return leave(send, matchId);
     // A hub may leave and rejoin while its previous storage read is in flight.
-    const room = readers.get(matchId) ?? new Map<Send, symbol>();
+    const room: Room = readers.get(matchId) ?? new Map();
     if (request.type === "watch") {
       readers.set(matchId, room);
-      room.set(send, Symbol());
+      room.set(send, { count: 1 });
+      changed(matchId);
     }
     const watch = room.get(send);
     if (!watch) return;
+    if (request.type === "size") {
+      watch.count = request.count;
+      changed(matchId);
+      return;
+    }
     function reply(message: FeedMessage) {
       if (room.get(send) === watch) send(message);
     }
@@ -89,7 +119,11 @@ export function createFeed() {
   return {
     receive,
     watched: (matchId: string) => readers.has(matchId),
-    stop: () => clearInterval(timer),
+    stop() {
+      clearInterval(timer);
+      for (const update of updates.values()) clearTimeout(update);
+      updates.clear();
+    },
     disconnect(send: Send) {
       for (const id of readers.keys()) leave(send, id);
     },

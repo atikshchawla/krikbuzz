@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useAuxiliary } from "./use-auxiliary";
 import type { BallEvent } from "@/lib/contracts";
 import styles from "./delivery.module.css";
 import type { Feed } from "@/lib/live-feed";
@@ -49,6 +51,19 @@ function Celebration({ ball }: { ball: BallEvent }) {
   );
 }
 
+function Viewers({ matchId, live }: { matchId: string; live: boolean }) {
+  const [count, setCount] = useState<number | null>(null);
+  useAuxiliary(matchId, "viewers", event => {
+    setCount(Number.isSafeInteger(event.count) && event.count > 0 ? event.count : null);
+  }, () => setCount(null));
+  if (!live || count === null) return null;
+  return (
+    <span className="ml-auto whitespace-nowrap rounded-md bg-night/85 px-1.5 py-1 text-signal" title="Active connections, including separate tabs">
+      {count.toLocaleString("en-US")} connected
+    </span>
+  );
+}
+
 export function Scoreboard({ feed, status, delivery }: { feed: Feed; status: string; delivery?: BallEvent }) {
   const { score, innings, battingTeam, bowlingTeam } = feed;
   const { overs, runRate } = scoreMetrics(score);
@@ -63,12 +78,13 @@ export function Scoreboard({ feed, status, delivery }: { feed: Feed; status: str
     <section aria-label="Match score" className="sticky top-0 z-10 shrink-0 overflow-hidden bg-night text-white tabular-nums sm:rounded-2xl lg:static [@media(max-height:540px)]:static">
       <div className="relative bg-[url('/ground.svg')] bg-size-[auto_100%] bg-right-bottom bg-no-repeat px-4 py-3 sm:px-6 sm:py-5">
         {delivery && <Celebration key={delivery.seq} ball={delivery} />}
-        <div className="flex items-center gap-3 text-xs font-semibold sm:text-sm">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold sm:text-sm">
           <span role="status" className="flex items-center gap-1.5 rounded-md bg-white/15 px-2 py-1">
             <span className={status === "Live" ? "size-2 rounded-full bg-signal" : "size-2 rounded-full bg-amber-300"} />
             {status}
           </span>
           T20 · {innings === 1 ? "1st" : "2nd"} innings
+          <Viewers key={feed.matchId} matchId={feed.matchId} live={status === "Live"} />
         </div>
         <h2 className="mt-2 flex items-center gap-2 text-lg font-bold tracking-tight sm:mt-4 sm:text-2xl">
           <Crest team={battingTeam} />{battingTeam}

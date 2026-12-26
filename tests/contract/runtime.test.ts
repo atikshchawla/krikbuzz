@@ -95,7 +95,7 @@ test.skipIf(!process.env.REDIS_TEST_PORT)("chat publishes only approved writes t
       ws.onmessage = ({ data }) => {
         const event = JSON.parse(data);
         if (event.type === "ball") ready.resolve();
-        else events.push(event);
+        else if (event.type !== "viewers") events.push(event);
       };
       return { ws, ready, events };
     });
@@ -137,7 +137,8 @@ test("both hubs deliver auxiliary events without moving the replay cursor", asyn
       const replay = Promise.withResolvers<void>();
       const done = Promise.withResolvers<void>();
       ws.onmessage = ({ data }) => {
-        events.push(JSON.parse(data));
+        const event = JSON.parse(data);
+        if (event.type !== "viewers") events.push(event);
         if (events.length === 1) replay.resolve();
         if (events.length === 4) done.resolve();
       };
@@ -221,7 +222,8 @@ test("a guest receives every stored ball after the cursor, including extras", as
       try {
         await new Promise<void>((resolve, reject) => {
           ws.onmessage = ({ data }) => {
-            events.push(JSON.parse(data));
+            const event = JSON.parse(data);
+            if (event.type === "ball") events.push(event);
             if (events.length === 2 - since) resolve();
           };
           ws.onclose = () => reject(new Error("Closed before replay"));
@@ -252,8 +254,10 @@ test("both hubs recover a final admin commit within one second without another t
       const replay = Promise.withResolvers<unknown>();
       const live = Promise.withResolvers<unknown>();
       socket.onmessage = ({ data }) => {
-        replay.resolve(JSON.parse(data));
-        socket.onmessage = ({ data }) => live.resolve(JSON.parse(data));
+        const event = JSON.parse(data);
+        if (event.type !== "ball") return;
+        if (event.seq === first!.seq) replay.resolve(event);
+        else live.resolve(event);
       };
       return { socket, replay, live };
     });
