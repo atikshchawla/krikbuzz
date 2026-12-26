@@ -18,16 +18,27 @@ function request(message: FeedRequest | Receipt) {
 }
 
 function createRoom(matchId: string) {
-  const viewers = new Map<WebSocket, number>();
+  const viewers = new Map<WebSocket, { since: number; socket: Socket }>();
   const pending = new Set<number>();
   // Retain a bounded live tail during history reads. Anything older can be
   // recovered from storage, including a missed publish just before a tick.
   const tail = new Map<number, string>();
   let head = -1;
 
+  // Chat requests can arrive in separate Redis or IPC batches in one turn.
+  // Combine only socket writes, never frames. Flush before any other event.
+  const corked = new Set<Socket>();
+  let scheduled: NodeJS.Immediate | undefined;
+  function flushChat() {
+    clearImmediate(scheduled);
+    scheduled = undefined;
+    for (const socket of corked) socket.uncork();
+    corked.clear();
+  }
+
   function drain(page?: Map<number, string>) {
-    for (const [client, cursor] of viewers) {
-      let since = cursor;
+    for (const [client, viewer] of viewers) {
+      let { since } = viewer;
       while (client.readyState === WebSocket.OPEN && since < head) {
         const data = page?.get(since + 1) ?? tail.get(since + 1);
         if (!data) {
@@ -42,14 +53,14 @@ function createRoom(matchId: string) {
           break;
         }
         client.send(data);
-        viewers.set(client, ++since);
+        viewer.since = ++since;
       }
     }
   }
 
   return {
-    join(client: WebSocket, since: number) {
-      viewers.set(client, since);
+    join(client: WebSocket, socket: Socket, since: number) {
+      viewers.set(client, { socket, since });
       client.on("close", () => {
         viewers.delete(client);
         if (!viewers.size) {
@@ -62,11 +73,12 @@ function createRoom(matchId: string) {
       drain();
     },
     receive(message: FeedMessage) {
+      if (message.type !== "chat" && scheduled) flushChat();
       if (message.type === "unavailable") {
         // The live tail may already have overtaken a failed replay.
         if (message.since !== undefined) pending.delete(message.since);
-        for (const [client, cursor] of viewers) {
-          if (message.since === undefined || cursor === message.since) {
+        for (const [client, viewer] of viewers) {
+          if (message.since === undefined || viewer.since === message.since) {
             client.close(1011, "Feed unavailable");
           }
         }
@@ -78,10 +90,19 @@ function createRoom(matchId: string) {
       }
       if (message.type !== "head" && message.type !== "ball") {
         const data = JSON.stringify(message);
-        for (const client of viewers.keys()) {
+        for (const [client, { socket }] of viewers) {
           if (client.readyState !== WebSocket.OPEN) continue;
-          if (client.bufferedAmount > 512 * 1024) client.terminate();
-          else client.send(data);
+          if (client.bufferedAmount > 512 * 1024) {
+            client.terminate();
+            continue;
+          }
+          if (message.type === "chat" && !socket.writableLength && !corked.has(socket)) {
+            scheduled ??= setImmediate(flushChat);
+            socket.cork();
+            corked.add(socket);
+          }
+          client.send(data);
+          if (socket.writableNeedDrain && corked.delete(socket)) socket.uncork();
         }
         return;
       }
@@ -104,7 +125,7 @@ function handleUpgrade(
     client.on("error", () => client.terminate());
     const room = rooms.get(query.matchId) ?? createRoom(query.matchId);
     rooms.set(query.matchId, room);
-    room.join(client, query.since);
+    room.join(client, socket, query.since);
   });
 }
 

@@ -233,6 +233,18 @@ try {
   hubs.publish(history[15]);
   await until(() => storm.every(v => v.events.length >= 8 || v.ws.readyState !== WebSocket.OPEN));
   for (const v of storm) assert.deepEqual(v.events, history.slice(8));
+  // Exercise an IPC burst larger than a stream high-water mark, followed by
+  // a non-chat frame in the same serial and a final standalone message.
+  const burst: LiveEvent[] = Array.from({ length: 256 }, (_, i) => ({
+    type: "chat", matchId, message: {
+      id: String(i), author: { id: "f", name: "Sam" }, text: "Four! ".repeat(25), timestamp: second.timestamp,
+    },
+  }));
+  for (const event of [...burst, extra[0]]) hubs.publish(event);
+  await Promise.resolve();
+  hubs.publish(extra[1]);
+  await until(() => storm.every(v => v.events.length >= 8 + burst.length + 2));
+  for (const v of storm) assert.deepEqual(v.events.slice(8), [...burst, extra[0], extra[1]]);
   console.log({ redisReceipts: hubs.receipts(), fallbackCopies: hubs.fallbacks() });
 } finally {
   for (const ws of sockets) ws.terminate();
