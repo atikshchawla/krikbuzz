@@ -14,6 +14,7 @@ import { Scorecard } from "./scorecard";
 import { Leaderboard } from "./leaderboard";
 import { useLiveFeed } from "./use-live-feed";
 import { WicketAlerts } from "./wicket-alerts";
+import { MatchSounds } from "./match-sounds";
 import { InningsSummaries } from "./innings-summaries";
 import { Marker, outcome } from "./delivery";
 import { BallList } from "./ball-list";
@@ -97,6 +98,7 @@ export function MatchCentre({ initial }: { initial: Feed }) {
             </Link>
           )}
           {!offline && <WicketAlerts />}
+          {!offline && <MatchSounds delivery={latest} />}
           {!offline && <InningsSummaries key={feed.gameId} feed={feed} />}
           <BallList cue={latest?.seq} key={JSON.stringify([feed.matchId, feed.gameId, feed.innings])} feed={feed} />
         </div>
