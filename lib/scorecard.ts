@@ -21,6 +21,7 @@ type Bowler = {
 
 export type InningsCard = {
   score: Score;
+  overs: Score[];
   overConceded: number;
   batters: Batter[];
   bowlers: Bowler[];
@@ -35,10 +36,12 @@ export function recordBall(card: Scorecard, ball: BallEvent) {
   const { innings, wicket, batRuns, extras, score } = ball;
   const { wides, noBalls, byes, legByes } = extras;
   const line: InningsCard = card[innings] ??= {
-    score, overConceded: 0, batters: [], bowlers: [],
+    score, overs: [], overConceded: 0, batters: [], bowlers: [],
     extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
   };
   line.score = score;
+  // The event identifies the new over even when it opens with a wide.
+  if (ball.over >= 1 && ball.over <= 20) line.overs[ball.over - 1] = score;
   line.extras.wides += wides;
   line.extras.noBalls += noBalls;
   line.extras.byes += byes;
