@@ -15,13 +15,13 @@ export function SummaryList({ summaries, gameId, previousGameId }: History) {
   const ordered = distinct(summaries).filter(event => event.gameId === gameId || event.gameId === previousGameId)
     .sort((a, b) => Number(b.gameId === gameId) - Number(a.gameId === gameId) || b.innings - a.innings);
   return (
-    <div aria-live="polite" className="divide-y divide-[#e2ebe7]">
+    <div aria-live="polite" className="divide-y divide-line">
       {ordered.map(({ gameId: id, innings, highlights }, index) => (
         <details key={id + innings} open={index === 0}>
-          <summary className="cursor-pointer py-3 text-sm font-bold text-[#07594c] focus-visible:outline-2">
+          <summary className="cursor-pointer py-3 text-sm font-bold text-club focus-visible:outline-2">
             {id !== gameId && "Previous game · "}{innings === 1 ? "1st innings" : "2nd innings"}
           </summary>
-          <ul className="list-disc space-y-1.5 pb-4 pl-5 text-sm leading-5 marker:text-[#007760]">
+          <ul className="list-disc space-y-1.5 pb-4 pl-5 text-sm leading-5 marker:text-field">
             {highlights.map(text => <li key={text}>{text}</li>)}
           </ul>
         </details>
@@ -63,12 +63,12 @@ export function InningsSummaries({ feed }: { feed: Feed }) {
   const waiting = history.summaries.filter(event => event.gameId === gameId).length < completed;
   if (!history.summaries.length && !waiting) return null;
   return (
-    <section aria-label="Innings summaries" className="bg-white px-4 pt-4 sm:rounded-2xl sm:px-6">
+    <section aria-label="Innings summaries" className="bg-surface px-4 pt-4 sm:rounded-2xl sm:px-6">
       <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
         Innings summaries
-        <span className="rounded bg-[#dff4ea] px-1.5 py-0.5 text-xs font-bold text-[#07594c]">AI</span>
+        <span className="rounded bg-mint px-1.5 py-0.5 text-xs font-bold text-club">AI</span>
       </h2>
-      {waiting && <p role="status" className="py-3 text-sm text-[#49665f]">
+      {waiting && <p role="status" className="py-3 text-sm text-muted">
         {history.enabled ? "Waiting for the innings summary…" : "AI summaries unavailable."}
       </p>}
       <SummaryList {...history} />

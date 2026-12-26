@@ -22,7 +22,7 @@ async function Demo() {
         <h2 className="text-xl font-bold">The score is unavailable</h2>
         <p className="mt-2 text-slate-600">We couldn’t load the match. Check back in a moment.</p>
         <form action="/">
-          <button className="mt-5 cursor-pointer rounded-lg bg-[#07594c] px-5 py-3 font-semibold text-white">
+          <button className="mt-5 cursor-pointer rounded-lg bg-club px-5 py-3 font-semibold text-white">
             Try again
           </button>
         </form>
@@ -34,17 +34,17 @@ async function Demo() {
 
 export default function Home() {
   return (
-    <div className="min-h-svh bg-[#f0f5f3] text-[#103632]">
-      <header className="border-b border-[#d8e5e0] bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:h-20 sm:px-8">
-          <h1 className="flex items-center gap-2 text-xl font-black italic tracking-tighter text-[#074540] min-[370px]:text-2xl sm:text-3xl">
+    <div className="min-h-svh bg-canvas text-ink">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:h-17 sm:px-8">
+          <h1 className="flex items-center gap-2 text-xl font-black italic tracking-tighter text-night min-[370px]:text-2xl sm:text-3xl">
             <svg viewBox="0 0 72 72" aria-hidden="true" className="size-7 -rotate-45 min-[370px]:size-8 sm:size-10">
               <circle cx="36" cy="36" r="34" fill="#b82c36" />
               <path d="M2 36a34 34 0 0 1 68 0Q36 59 2 36" fill="#fc5b55" />
               <path d="M2 36Q36 59 70 36" stroke="#fff4db" strokeWidth="3" fill="none" />
               <path d="M4 30Q36 52 68 30M4 43Q36 65 68 43" stroke="#fff4db" strokeWidth="2" strokeDasharray="4 4" fill="none" />
             </svg>
-            Krikbuzz Live
+            Krikbuzz<span className="sr-only"> Live</span>
           </h1>
           <Suspense fallback={null}>
             <Account />

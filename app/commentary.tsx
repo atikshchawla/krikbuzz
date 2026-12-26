@@ -39,9 +39,9 @@ export function useCommentary(matchId: string, latest: number) {
 
 export function DeliveryText({ outcome, line }: { outcome: string; line?: string }) {
   return (
-    <p className="mt-0.5 text-sm text-[#49665f]">
+    <p className="mt-0.5 text-sm text-muted">
       {line ?? outcome}
-      {line && <span className="ml-1.5 text-xs font-semibold text-[#007760]">AI</span>}
+      {line && <span className="ml-1.5 text-xs font-semibold text-field">AI</span>}
     </p>
   );
 }

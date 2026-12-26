@@ -79,16 +79,16 @@ export function WicketAlerts() {
   }
 
   return (
-    <section className="flex items-center justify-between gap-3 bg-white px-4 py-3 sm:rounded-2xl sm:px-6">
+    <section className="flex items-center justify-between gap-3 bg-surface px-4 py-3 sm:rounded-2xl sm:px-6">
       <div>
         <h2 className="text-sm font-bold">Wicket alerts</h2>
-        <p role="status" className="mt-0.5 text-xs leading-5 text-[#49665f]">{state.message}</p>
+        <p role="status" className="mt-0.5 text-xs leading-5 text-muted">{state.message}</p>
       </div>
       {(subscription || manager || retry) && (
         <button type="button" disabled={busy} onClick={toggle}
           aria-label={retry ? "Retry wicket alerts" : subscription ? "Turn off wicket alerts" : "Turn on wicket alerts"}
           className={`min-h-11 shrink-0 cursor-pointer rounded-xl px-4 text-sm font-bold disabled:opacity-60 ${subscription
-            ? "border border-[#b6d3c9] text-[#07594c]" : "bg-[#07594c] text-white"}`}>
+            ? "border border-edge text-club" : "bg-club text-white"}`}>
           {busy ? "Working…" : retry ? "Retry" : subscription ? "Turn off" : "Turn on"}
         </button>
       )}

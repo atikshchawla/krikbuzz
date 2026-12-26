@@ -19,7 +19,7 @@ type Picks = {
   })[];
 };
 
-const action = "flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-[#07594c] px-4 font-bold text-white hover:bg-[#074540] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50";
+const action = "flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-club px-4 font-bold text-white hover:bg-night focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50";
 
 function PickForm({ url, target, picks, refresh }: {
   url: string;
@@ -61,7 +61,7 @@ function PickForm({ url, target, picks, refresh }: {
         <legend className="text-sm font-semibold">How many runs, including extras?</legend>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {buckets.map((bucket) => (
-            <label key={bucket} className="grid min-h-16 cursor-pointer place-content-center rounded-xl border border-[#b5cec6] text-center text-lg font-bold tabular-nums has-checked:border-[#07594c] has-checked:bg-[#dff4ea] has-checked:text-[#07594c] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-disabled:cursor-default">
+            <label key={bucket} className="grid min-h-16 cursor-pointer place-content-center rounded-xl border border-edge text-center text-lg font-bold tabular-nums has-checked:border-club has-checked:bg-mint has-checked:text-club has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-disabled:cursor-default">
               <input type="radio" name="bucket" value={bucket} className="sr-only"
                 checked={(locked ?? choice) === bucket} onChange={() => setChoice(bucket)} />
               {bucket.replace("-", "–")}
@@ -70,7 +70,7 @@ function PickForm({ url, target, picks, refresh }: {
         </div>
       </fieldset>
       {locked ? (
-        <p role="status" className="rounded-xl bg-[#e9f7ef] px-4 py-3 text-center font-bold text-[#07594c]">
+        <p role="status" className="rounded-xl bg-mint px-4 py-3 text-center font-bold text-club">
           Pick locked · {locked.replace("-", "–")} runs
         </p>
       ) : picks.signedIn ? (
@@ -134,25 +134,25 @@ function OpenOver({ url, gameId, completed }: { url: string; gameId: string; com
             url={url} target={target} picks={picks} refresh={refresh} />
         </>
       ) : <p role="status">No over is open for predictions right now.</p>}
-      <p className="mt-4 text-sm leading-6 text-[#49665f]">
+      <p className="mt-4 text-sm leading-6 text-muted">
         Picks close on the first delivery, even a wide or no-ball. Earn 10 points for the right range, 3 for a neighbouring range and 0 otherwise.
       </p>
       {picks.signedIn && (
         <Link href="/?panel=leaderboard"
-          className="mt-4 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl bg-[#e9f7ef] px-4 py-3 text-sm font-bold text-[#07594c] tabular-nums">
+          className="mt-4 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl bg-mint px-4 py-3 text-sm font-bold text-club tabular-nums">
           <span>{picks.standing ? `Rank #${picks.standing.rank} · ${picks.standing.points} points` : "Unranked · 0 points"}</span>
           <span className="underline underline-offset-4">View leaderboard</span>
         </Link>
       )}
       {recent.length > 0 && (
-        <div className="mt-6 border-t border-[#e2ebe7] pt-4">
+        <div className="mt-6 border-t border-line pt-4">
           <h3 className="font-bold">Your recent picks</h3>
-          <ul className="divide-y divide-[#e2ebe7] text-sm">
+          <ul className="divide-y divide-line text-sm">
             {recent.map(({ innings, over, bucket, state, runs, points }) => (
               <li key={innings + "/" + over} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div>
                   <p className="font-semibold">{innings === 1 ? "1st" : "2nd"} innings · Over {over}</p>
-                  <p className="text-[#49665f]">Pick {bucket.replace("-", "–")}{state === "complete" && " · " + runs + " runs"}</p>
+                  <p className="text-muted">Pick {bucket.replace("-", "–")}{state === "complete" && " · " + runs + " runs"}</p>
                 </div>
                 <b>{state === "void" ? "Void" : state === "locked" ? "In play" : points === null ? "Scoring…" : "+" + points + " pts"}</b>
               </li>
@@ -169,8 +169,8 @@ export function PredictionsPanel({ feed, status }: PanelProps) {
   const over = balls[0]?.over ?? 0;
   const windowKey = predictionWindow({ gameId, innings, over, ...score });
   return (
-    <section aria-label="Predictions" className="bg-white px-4 py-5 sm:rounded-2xl sm:p-6">
-      <h2 className="mb-2 text-sm font-bold uppercase tracking-wider text-[#07594c]">Predict the next over</h2>
+    <section aria-label="Predictions" className="bg-surface px-4 py-5 sm:rounded-2xl sm:p-6">
+      <h2 className="mb-2 text-sm font-bold uppercase tracking-wider text-club">Predict the next over</h2>
       {status === "Live" ? (
         <OpenOver key={windowKey} url={"/api/matches/" + encodeURIComponent(matchId) + "/predictions"}
           gameId={gameId} completed={over > 0 && score.legalBalls === over * 6} />
