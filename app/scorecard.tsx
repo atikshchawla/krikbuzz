@@ -58,7 +58,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
   const team = current ? feed.battingTeam : feed.bowlingTeam;
   const opponent = current ? feed.bowlingTeam : feed.battingTeam;
   if (!card) return <p className="px-4 py-10 text-center text-muted">Waiting for the first ball.</p>;
-  const { batters, bowlers, score, extras } = card;
+  const { batters, bowlers, score, extras, fallOfWickets } = card;
   const { runs, wickets, legalBalls, target } = score;
   const complete = wickets === 10 || legalBalls === 120 || (target !== null && runs >= target);
   const unused = feed.lineups[innings].filter((name) => !batters.some((b) => b.name === name));
@@ -93,6 +93,24 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
         <p><b className="text-ink">Extras {wides + noBalls + byes + legByes}</b> · {wides} wd, {noBalls} nb, {byes} b, {legByes} lb</p>
         {unused.length > 0 && <p><b className="text-ink">{complete ? "Did not bat" : "Yet to bat"}</b> · {unused.join(", ")}</p>}
       </div>
+      {fallOfWickets.length > 0 && (
+        <div className="border-t border-line px-3 py-3 text-sm sm:px-6">
+          <h4 className="mb-2 font-bold">Fall of wickets</h4>
+          <ol role="list" aria-label={team + " fall of wickets"}
+            className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2 tabular-nums">
+            {fallOfWickets.map((fall) => (
+              <li key={fall.wickets} className="border-l-2 border-danger pl-2">
+                <strong className="text-danger">
+                  <span aria-hidden="true">{fall.runs}/{fall.wickets}</span>
+                  <span className="sr-only">Wicket {fall.wickets} at {fall.runs} runs, </span>
+                </strong>{" "}
+                <span className="wrap-anywhere font-medium">{fall.player}</span>
+                <span className={note}>{scoreMetrics(fall).overs} overs</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <table className={table}>
         <caption className="sr-only">{opponent} bowling</caption>
         <Columns label="Bowler" stats={bowling} />

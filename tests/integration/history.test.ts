@@ -40,6 +40,8 @@ test("only after rollover can guests read both innings and over totals", async (
   expect(await readArchivedGame(db, matchId, crypto.randomUUID())).toBeNull();
   const archive = await readArchivedGame(db, matchId, game.id);
   expect(archive?.feed.scorecard[1]?.score.wickets).toBe(10);
+  expect(archive?.feed.scorecard[1]?.fallOfWickets).toHaveLength(10);
+  expect(archive?.feed.scorecard[2]?.fallOfWickets).toEqual([]);
   expect(archive?.feed.scorecard[2]?.overs[0].runs).toBe(4);
   expect(archive?.feed.scorecard[1]?.partnership?.endedByWicket).toBe(true);
   expect(archive?.feed.scorecard[2]?.partnership?.runs).toBe(4);
@@ -69,4 +71,7 @@ test("a long innings includes extras and legal balls across delivery pages", asy
   expect(archive?.feed.scorecard[1]?.extras.wides).toBe(9);
   expect(archive?.feed.scorecard[1]?.overs[19]).toMatchObject({ runs: 9, legalBalls: 120 });
   expect(archive?.feed.scorecard[2]?.score.wickets).toBe(10);
+  expect(archive?.feed.scorecard[2]?.fallOfWickets.at(-1)).toEqual({
+    player: game.away.players[10], runs: 0, wickets: 10, legalBalls: 10,
+  });
 });
