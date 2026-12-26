@@ -1,3 +1,4 @@
+import { opening, reduceBall } from "@/lib/t20";
 import { expect, test } from "bun:test";
 import { deliver } from "@/lib/server/simulator";
 import { readArchivedGame, readHistory } from "@/lib/server/db/history";
@@ -40,7 +41,32 @@ test("only after rollover can guests read both innings and over totals", async (
   const archive = await readArchivedGame(db, matchId, game.id);
   expect(archive?.feed.scorecard[1]?.score.wickets).toBe(10);
   expect(archive?.feed.scorecard[2]?.overs[0].runs).toBe(4);
+  expect(archive?.feed.scorecard[1]?.partnership?.endedByWicket).toBe(true);
+  expect(archive?.feed.scorecard[2]?.partnership?.runs).toBe(4);
   expect(archive?.feed.lineups[1]).toEqual(game.home.players);
   expect(archive).not.toHaveProperty("state");
   expect(archive?.feed).not.toHaveProperty("predictionTarget");
+});
+
+test("a long innings includes extras and legal balls across delivery pages", async () => {
+  const matchId = "extended-innings";
+  await seedMatch(db, matchId);
+  const { game } = await readMatch(db, matchId);
+  const gameId = crypto.randomUUID();
+  let position = opening;
+  const balls = Array.from({ length: 139 }, (_, index) => {
+    const outcome = index < 9 ? { wides: 1 } : index < 129 ? {} : { dismissal: "bowled" as const };
+    const { ball, next } = reduceBall(game, position, outcome);
+    position = next;
+    return { ...ball, matchId, gameId, seq: index + 300, timestamp: new Date() };
+  });
+  await db.game.create({ data: {
+    ...game, id: gameId, state: {}, innings: 2, score: balls[138].score,
+    endedAt: new Date(), result: "Harbour Hawks won",
+  } });
+  await db.ball.createMany({ data: balls });
+  const archive = await readArchivedGame(db, matchId, gameId);
+  expect(archive?.feed.scorecard[1]?.extras.wides).toBe(9);
+  expect(archive?.feed.scorecard[1]?.overs[19]).toMatchObject({ runs: 9, legalBalls: 120 });
+  expect(archive?.feed.scorecard[2]?.score.wickets).toBe(10);
 });

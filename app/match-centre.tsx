@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type ComponentType } from "react";
 import type { BallEvent } from "@/lib/contracts";
@@ -89,6 +90,12 @@ export function MatchCentre({ initial }: { initial: Feed }) {
         ) : <Navigation active={selected?.id ?? "feed"} />}
         <div className={`min-h-0 space-y-2 sm:space-y-4 lg:block lg:overflow-y-auto lg:[scrollbar-width:thin] lg:[scrollbar-color:var(--color-edge)_transparent] lg:rounded-2xl ${selected ? "hidden" : ""}`}>
           <Over balls={feed.balls} cue={latest?.seq} />
+          {!offline && (
+            <Link href="/history" prefetch={false}
+              className="flex min-h-11 items-center justify-between bg-surface px-4 text-sm font-bold text-club hover:bg-wash sm:rounded-2xl sm:px-6">
+              Match history <span aria-hidden="true">→</span>
+            </Link>
+          )}
           {!offline && <WicketAlerts />}
           {!offline && <InningsSummaries key={feed.gameId} feed={feed} />}
           <BallList cue={latest?.seq} key={JSON.stringify([feed.matchId, feed.gameId, feed.innings])} feed={feed} />
