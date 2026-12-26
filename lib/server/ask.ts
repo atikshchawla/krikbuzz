@@ -1,4 +1,5 @@
 import type { AskResponse, Innings } from "@/lib/contracts";
+import { suggestions } from "@/lib/ask-suggestions";
 import { scoreMetrics } from "@/lib/t20";
 import type { Feed } from "@/lib/live-feed";
 
@@ -36,6 +37,10 @@ const extended = {
 };
 type Stat = keyof typeof stats | keyof typeof extended | "compareInnings";
 
+const suggestedStats = new Map<string, Stat>(
+  (Object.keys(suggestions) as (keyof typeof suggestions)[]).map(stat => [suggestions[stat], stat]),
+);
+
 // Match the entire request before letting a classifier select a new statistic.
 function extendedStat(text: string): Stat | undefined {
   if (/^(?:compare (?:the |both )?innings(?: scores)?|which innings (?:has|had) more runs|compare the first and second innings)$/.test(text)) {
@@ -66,6 +71,9 @@ function fallback(text: string): Stat | undefined {
 }
 
 export async function askMatch(feed: Feed, question: string, generate: Generate): Promise<AskResponse> {
+  const suggested = suggestedStats.get(question.trim());
+  if (suggested) return { answer: describe(feed, suggested, null), sourceSeq: feed.seq };
+
   const text = question.toLowerCase().trim().replace(/[?.!]$/, "").replace(/\s+/g, " ");
   const exact = extendedStat(text);
   if (!exact && !text.split(" ").every((word) => vocabulary.has(word))) return { answer: refusal };

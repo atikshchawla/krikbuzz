@@ -68,12 +68,14 @@ sequence. Responses use `Cache-Control: no-store`.
 
 Ask accepts a limited English vocabulary and one statistic per question.
 Other matches, forecasts, arbitrary player lookups and instructions to bypass
-the data fall outside its scope. The classifier sees the question and a fixed
-instruction. Only a validated statistic and innings can select a calculation.
-The server supplies all names, numbers and answer text.
+the data fall outside its scope. Exact panel suggestions go directly to the
+corresponding scorecard calculation, without a provider call or an
+`aiUnavailable` flag. Matching ignores surrounding whitespace only.
+Other supported questions go through the classifier. The server validates
+the statistic and innings and supplies all names, numbers and answer text.
 
-When the provider is unavailable, the examples and a small set of standard
-phrases still work. The response flags `aiUnavailable`. Unsupported phrasing
+When a provider call fails, a small set of standard phrases still work.
+The response flags `aiUnavailable` in that case. Unsupported phrasing
 may be refused even for a statistic the scorecard contains.
 
 Run `bun run test:unit` for classification and scorecard fixtures. After

@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { startVoice, voiceConstructor, voiceError } from "./ask-voice";
 import type { AskResponse } from "@/lib/contracts";
+import { suggestions } from "@/lib/ask-suggestions";
 import type { PanelProps } from "./match-centre";
-
 
 const subscribe = () => () => {};
 const serverVoice = () => null;
 
 export function AskPanel({ feed }: PanelProps) {
   const card = feed.scorecard[feed.innings];
-  const examples = ["Who is the top scorer?"];
-  if (!card) examples.push("How many extras?", "What is the run rate?");
-  if (card?.partnership) examples.push("Latest partnership?");
-  if (card?.batters.length) examples.push("How many fours and sixes?");
-  if (card?.bowlers.length) examples.push("Bowling figures?");
-  if (feed.scorecard[1] && feed.scorecard[2]) examples.push("Compare innings");
+  const examples: string[] = [suggestions.topScorer];
+  if (!card) examples.push(suggestions.extras, suggestions.runRate);
+  if (card?.partnership) examples.push(suggestions.partnership);
+  if (card?.batters.length) examples.push(suggestions.boundaries);
+  if (card?.bowlers.length) examples.push(suggestions.bowlingFigures);
+  if (feed.scorecard[1] && feed.scorecard[2]) examples.push(suggestions.compareInnings);
   return <QuestionForm key={feed.gameId} matchId={feed.matchId} examples={examples} />;
 }
 
