@@ -17,7 +17,13 @@ export function acquireLease(db: PrismaClient, matchId: string, owner: string) {
     if (!acquired) return null;
     // Capture reducer inputs under the same fence, before releasing the Match write.
     const { snapshot, game, version } = await readMatchInTransaction(tx, matchId);
-    return { matchId, owner, version, seq: snapshot.seq, gameId: game.id, snapshot, game };
+    // Only the fenced writer opens or closes overs. Picks can change the
+    // submission count, so still guard each void in the delivery transaction.
+    const openOvers = await tx.over.findMany({
+      where: { gameId: game.id, state: "open" },
+      select: { innings: true, over: true },
+    });
+    return { matchId, owner, version, seq: snapshot.seq, gameId: game.id, snapshot, game, openOvers };
   });
 }
 
@@ -102,15 +108,20 @@ export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Deliver
         upsert: true,
       });
     }
+    const endsInnings = end === "innings" || finished;
+    if (endsInnings) {
+      for (const pending of lease.openOvers) {
+        if (pending.innings !== innings || pending.over === over) continue;
+        overs.push({
+          q: { gameId, innings, over: pending.over, state: "open" },
+          u: { $set: { state: "void" } },
+        });
+      }
+    }
+    // A multi-update could mask a missed attempt in the aggregate count.
     // Each single-document update must match or upsert exactly one row.
     if (await update(tx, "Over", overs) !== overs.length) {
       throw new Error("Unexpected over or attempt");
-    }
-    const endsInnings = end === "innings" || finished;
-    if (endsInnings) {
-      await update(tx, "Over", [{
-        q: { gameId, innings, state: "open" }, u: { $set: { state: "void" } }, multi: true,
-      }]);
     }
 
     const kinds = endsInnings ? ["commentary", "summary"] : ["commentary"];
