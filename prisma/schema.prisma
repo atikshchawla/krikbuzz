@@ -88,7 +88,7 @@ model Game {
   startedAt        DateTime          @default(now())
   endedAt          DateTime?
 
-  @@index([matchId, startedAt])
+  @@index([matchId, startedAt, id])
 }
 
 enum OverState {
