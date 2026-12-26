@@ -33,21 +33,16 @@ export function useLiveFeed(initial: Feed) {
   useEffect(() => {
     if (offline) return;
     let expiry: number | undefined;
-    let visibleSince = Date.now();
     function clearCue() {
       window.clearTimeout(expiry);
       setCue(undefined);
     }
-    function visibilityChanged() {
-      visibleSince = Date.now();
-      clearCue();
-    }
-    document.addEventListener("visibilitychange", visibilityChanged);
+    document.addEventListener("visibilitychange", clearCue);
     const disconnect = connectFeed(applied, (next, live) => {
       setUpdated(Date.now());
       setFeed(next);
       clearCue();
-      if (live && !document.hidden && Date.parse(next.balls[0].timestamp) > visibleSince) {
+      if (live) {
         setCue(next.seq);
         expiry = window.setTimeout(clearCue, 1800);
       }
@@ -56,7 +51,7 @@ export function useLiveFeed(initial: Feed) {
       setStatus(value);
     });
     return () => {
-      document.removeEventListener("visibilitychange", visibilityChanged);
+      document.removeEventListener("visibilitychange", clearCue);
       disconnect();
     };
   }, [offline]);

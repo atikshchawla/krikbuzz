@@ -149,32 +149,78 @@ test("gap, silence and offline cleanup retire sockets and resume at the applied 
   expect(timers.size).toBe(0);
 });
 
-test("only fresh deliveries after socket open cue the viewer, once per sequence", () => {
+function viewer(offset: number, response = "ok") {
   const ws = { close() {} } as WebSocket;
+  const visibility = Object.assign(new EventTarget(), { hidden: false });
   const cues: number[] = [];
   const applied = { current: initialFeed(snapshot, []) };
   let now = Date.parse(ball.timestamp);
+  let requests = 0;
   const stop = connectFeed(applied, (feed, live) => {
     if (live) cues.push(feed.seq);
   }, () => {}, {
-    location: { href: "https://example.test" }, open: () => ws,
+    location: { href: "https://example.test" }, open: () => ws, visibility,
     setTimeout: () => 1, clearTimeout() {}, now: () => now,
+    health: async () => {
+      requests++;
+      if (response === "failed") throw new Error("Offline");
+      return new Response(null, { headers: response === "missing" ? {} : {
+        "X-Runtime-Time": String(now + offset + 300),
+      } });
+    },
   });
   ws.onopen!(new Event("open"));
-  function deliver(seq: number, at: number) {
-    ws.onmessage!(new MessageEvent("message", {
-      data: JSON.stringify({ ...ball, seq, timestamp: new Date(at).toISOString() }),
-    }));
+  return {
+    applied, cues, stop, requests: () => requests,
+    async advance(ms: number) { now += ms; await Promise.resolve(); },
+    hide(hidden: boolean) {
+      visibility.hidden = hidden;
+      visibility.dispatchEvent(new Event("visibilitychange"));
+    },
+    deliver(seq: number, age: number) {
+      const timestamp = new Date(now + offset - age).toISOString();
+      ws.onmessage!(new MessageEvent("message", { data: JSON.stringify({ ...ball, seq, timestamp }) }));
+    },
+  };
+}
+
+for (const skew of [1050, -1050]) {
+  test(`runtime skew ${skew} ms cues fresh balls once and suppresses recent replay and uncertain ages`, async () => {
+    const v = viewer(skew);
+    v.deliver(14, 1); // timing pending
+    await v.advance(600);
+    v.deliver(15, 601); // just before open
+    await v.advance(1000);
+    v.deliver(16, 513);
+    v.deliver(16, 513);
+    await v.advance(2500);
+    v.deliver(17, 1800); // possibly stale
+    v.deliver(18, 200); // possibly future
+    v.deliver(19, 771);
+    expect(v.applied.current.seq).toBe(19);
+    expect(v.cues).toEqual([16, 19]);
+    expect(v.requests()).toBe(1);
+    v.hide(true);
+    v.deliver(20, 600);
+    v.hide(false);
+    await v.advance(600);
+    v.deliver(21, 650); // before tab return
+    await v.advance(1000);
+    v.deliver(22, 600);
+    expect(v.cues).toEqual([16, 19, 22]);
+    expect(v.requests()).toBe(2);
+    v.stop();
+  });
+}
+
+test("unavailable or slow timing leaves scoring live and presentation quiet", async () => {
+  for (const response of ["missing", "failed", "slow"]) {
+    const v = viewer(0, response);
+    await v.advance(response === "slow" ? 1500 : 600);
+    await v.advance(1000);
+    v.deliver(14, 900);
+    expect(v.applied.current.seq).toBe(14);
+    expect(v.cues).toEqual([]);
+    v.stop();
   }
-  now += 100;
-  deliver(14, now - 200);
-  deliver(15, now - 101);
-  deliver(16, now);
-  deliver(16, now);
-  now += 5000;
-  deliver(17, now - 4500);
-  deliver(18, now);
-  expect(applied.current.seq).toBe(18);
-  expect(cues).toEqual([16, 18]);
-  stop();
 });
