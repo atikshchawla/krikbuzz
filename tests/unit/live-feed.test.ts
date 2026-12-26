@@ -148,3 +148,33 @@ test("gap, silence and offline cleanup retire sockets and resume at the applied 
   offline();
   expect(timers.size).toBe(0);
 });
+
+test("only fresh deliveries after socket open cue the viewer, once per sequence", () => {
+  const ws = { close() {} } as WebSocket;
+  const cues: number[] = [];
+  const applied = { current: initialFeed(snapshot, []) };
+  let now = Date.parse(ball.timestamp);
+  const stop = connectFeed(applied, (feed, live) => {
+    if (live) cues.push(feed.seq);
+  }, () => {}, {
+    location: { href: "https://example.test" }, open: () => ws,
+    setTimeout: () => 1, clearTimeout() {}, now: () => now,
+  });
+  ws.onopen!(new Event("open"));
+  function deliver(seq: number, at: number) {
+    ws.onmessage!(new MessageEvent("message", {
+      data: JSON.stringify({ ...ball, seq, timestamp: new Date(at).toISOString() }),
+    }));
+  }
+  now += 100;
+  deliver(14, now - 200);
+  deliver(15, now - 101);
+  deliver(16, now);
+  deliver(16, now);
+  now += 5000;
+  deliver(17, now - 4500);
+  deliver(18, now);
+  expect(applied.current.seq).toBe(18);
+  expect(cues).toEqual([16, 18]);
+  stop();
+});
