@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+[Day 5 results](docs/evaluator-guide/results.md) · [Release checks](docs/evaluator-guide/release-checks.md)
+
 [Open the demo](https://krikbuzz-48vx.onrender.com) · [Evaluator walkthrough](docs/evaluator-guide/README.md) · [API examples](docs/evaluator-guide/api.md) · [Architecture](docs/evaluator-guide/architecture.md)
 
 **Demo caveat.** The [free service](docs/free-cloud-runtime.md) can sleep

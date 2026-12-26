@@ -1,5 +1,7 @@
 # Evaluate Krikbuzz Live
 
+[Day 5 results](results.md) · [Release checks](release-checks.md)
+
 [Open the demo](https://krikbuzz-48vx.onrender.com) · [Local setup](../../README.md#run-the-live-match) · [HTTP and WebSocket examples](api.md) · [Architecture and scale](architecture.md)
 
 The demo runs a simulated T20 match. The free service can sleep when idle,
