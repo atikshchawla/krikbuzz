@@ -10,6 +10,7 @@ test("writes finish within 700 ms across over, innings and game boundaries", asy
   await seedMatch(db, id);
   const events = [];
   const writes = [];
+  const ticks = [];
   // A wicket every ball closes the first innings at 1.4. A single wins the chase.
   for (let seq = 1; seq <= 12; seq++) {
     const outcome = seq <= 10 ? { dismissal: "bowled" } : { batRuns: 1 };
@@ -21,9 +22,11 @@ test("writes finish within 700 ms across over, innings and game boundaries", asy
     const timestamp = Date.parse(ball.timestamp);
     expect(timestamp).toBeGreaterThanOrEqual(started);
     writes.push(committed - timestamp);
+    ticks.push(committed - started);
     events.push(ball);
   }
   console.log("Pre-write to return (ms)", writes);
+  console.log("Tick to return including lease and reads (ms)", ticks);
   expect(await readBalls(db, id, 0, 12)).toEqual(events);
   expect(events[6]).toMatchObject({ over: 2, attempt: 1 });
   expect(events[10].innings).toBe(2);
