@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import WebSocket from "ws";
@@ -77,23 +78,31 @@ async function probe(origin: URL, clients: number, previous?: BallEvent) {
   if (!demo) throw new Error("Missing demo snapshot");
   const since = previous ? previous.seq - 1 : demo.seq;
   const live = Array.from({ length: clients }, () => connect(origin, since));
-  const guest = connect(origin, since);
+  const guest = clients === 100 ? undefined : connect(origin, since);
+  const initial = guest ? [...live, guest] : live;
   let returning: ReturnType<typeof connect> | undefined;
   try {
     // Exclude startup replay and the first common ball from live timing.
     const baseline = demo.seq + 1;
-    await Promise.all([...live, guest].map((viewer) => viewer.through(baseline)));
-    if (previous && !isDeepStrictEqual(previous, guest.events[0].ball)) {
+    await Promise.all(initial.map((viewer) => viewer.through(baseline)));
+    if (previous && !isDeepStrictEqual(previous, initial[0].events[0].ball)) {
       throw new Error("Stored ball changed across restart");
     }
-    guest.socket.terminate();
-    await Promise.all(live.map((viewer) => viewer.through(baseline + 5)));
-    const reconnect = Date.now();
-    returning = connect(origin, baseline);
-    await returning.through(baseline + 5);
-    const replayMs = returning.events[4].received - reconnect;
+    guest?.socket.terminate();
     const through = baseline + 6;
-    await Promise.all([...live, returning].map((viewer) => viewer.through(through)));
+    // At the 100-socket cap, finish live timing before reusing one slot for replay.
+    const replaySince = guest ? baseline : through - 5;
+    await Promise.all(live.map((viewer) => viewer.through(replaySince + 5)));
+    if (!guest) {
+      const closed = once(live[0].socket, "close", { signal: AbortSignal.timeout(5000) });
+      live[0].socket.close();
+      await closed;
+    }
+    const reconnect = Date.now();
+    returning = connect(origin, replaySince);
+    await returning.through(replaySince + 5);
+    const replayMs = returning.events[4].received - reconnect;
+    if (guest) await Promise.all([...live, returning].map((viewer) => viewer.through(through)));
     const { balls } = await read<BallsResponse>(origin, "/api/matches/demo/balls?since=" + since);
     const hubIds = ["1", "2"];
     const hubs = hubIds.map((id) => live.filter((v) => v.hub === id).length);
@@ -102,10 +111,10 @@ async function probe(origin: URL, clients: number, previous?: BallEvent) {
     }
     const deliveries = Array.from({ length: through - baseline }, (_, i) => ({
       seq: baseline + i + 1,
-      hubs: hubIds.map((hub) => ({ hub, minMs: Infinity, maxMs: -Infinity })),
+      hubs: hubIds.map((hub) => ({ hub, minMs: Infinity, maxMs: -Infinity, atOrAbove1s: 0 })),
     }));
     const delays: number[] = [];
-    for (const viewer of [...live, guest, returning]) {
+    for (const viewer of [...initial, returning]) {
       for (const { ball, received } of viewer.events) {
         if (!isDeepStrictEqual(ball, balls[ball.seq - since - 1])) {
           throw new Error("History mismatch at sequence " + ball.seq);
@@ -117,6 +126,7 @@ async function probe(origin: URL, clients: number, previous?: BallEvent) {
           const stats = deliveries[ball.seq - baseline - 1].hubs[hubIds.indexOf(viewer.hub)];
           stats.minMs = Math.min(stats.minMs, ms);
           stats.maxMs = Math.max(stats.maxMs, ms);
+          if (ms >= 1000) stats.atOrAbove1s++;
         }
       }
     }
@@ -142,7 +152,7 @@ async function main() {
     !(origin.protocol === "https:" || (local && origin.protocol === "http:"))) {
     throw new Error("Expected a public HTTPS or loopback HTTP origin");
   }
-  const clients = process.argv.includes("--50") ? 50 : 2;
+  const clients = process.argv.includes("--100") ? 100 : process.argv.includes("--50") ? 50 : 2;
   const initial = await probe(origin, clients);
   if (process.argv.includes("--sleep")) {
     await delay(16 * 60_000);

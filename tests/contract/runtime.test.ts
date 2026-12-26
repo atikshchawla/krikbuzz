@@ -359,3 +359,18 @@ test("upgrades require the exact path, one match and a safe nonnegative cursor",
     }
   });
 }, 20_000);
+
+test("explicit --100 samples six live balls across both hubs", async () => {
+  await withRuntime(async origin => {
+    const probe = Bun.spawn(["node", "--experimental-strip-types", "runtime/probe.ts", origin, "--100"], {
+      stdout: "pipe", stderr: "inherit",
+    });
+    const output = await new Response(probe.stdout).text();
+    expect(await probe.exited).toBe(0);
+    const report = JSON.parse(output);
+    expect(report).toMatchObject({ hubs: [50, 50], samples: 600, replayed: 5 });
+    for (const delivery of report.deliveries) {
+      expect(delivery.hubs).toMatchObject([{ atOrAbove1s: 0 }, { atOrAbove1s: 0 }]);
+    }
+  });
+}, 40_000);
