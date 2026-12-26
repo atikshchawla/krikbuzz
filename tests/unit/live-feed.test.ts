@@ -1,3 +1,4 @@
+import { connectFeed } from "../../app/live-connection";
 import { expect, test } from "bun:test";
 import type { BallEvent, MatchSnapshot } from "@/lib/contracts";
 import { advanceFeed, initialFeed, mergeCommentary } from "@/lib/live-feed";
@@ -91,4 +92,59 @@ test("delayed history merges with live lines by sequence and stays bounded", () 
   expect(merged[40]).toBe("No run.");
   expect(merged[5]).toBeUndefined();
   expect(Object.keys(merged)).toHaveLength(36);
+});
+
+test("gap, silence and offline cleanup retire sockets and resume at the applied ball", () => {
+  const applied = { current: initialFeed(snapshot, []) };
+  const updates: number[] = [];
+  const sockets: WebSocket[] = [];
+  const timers = new Map<number, { run: () => void; ms: number }>();
+  let id = 0;
+  const start = () => connectFeed(applied, feed => updates.push(feed.seq), () => {}, {
+    location: { href: "https://example.test/" },
+    open(url) {
+      const ws = { url: url.href, close() {} } as WebSocket;
+      sockets.push(ws);
+      return ws;
+    },
+    setTimeout(run, ms) {
+      timers.set(++id, { run, ms });
+      return id;
+    },
+    clearTimeout(key) { timers.delete(key); },
+  });
+  function nextTimer() {
+    expect(timers.size).toBe(1);
+    const [[key, timer]] = timers;
+    timers.delete(key);
+    return timer;
+  }
+  const message = (seq: number) => new MessageEvent("message", {
+    data: JSON.stringify({ ...ball, seq }),
+  });
+  const stop = start();
+  const late = sockets[0].onmessage!.bind(sockets[0]);
+  late(message(14));
+  late(message(14));
+  late(message(16));
+  late(message(15));
+  expect(updates).toEqual([14]);
+  const retry = nextTimer();
+  expect(retry.ms).toBeWithin(375, 626);
+  retry.run();
+  expect(sockets[1].url).toBe("wss://example.test/ws?matchId=demo&since=14");
+  const watchdog = nextTimer();
+  expect(watchdog.ms).toBe(15_000);
+  watchdog.run();
+  const queued = nextTimer();
+  expect(queued.ms).toBeWithin(750, 1251);
+  stop();
+  queued.run();
+  expect(sockets).toHaveLength(2);
+  const offline = start();
+  expect(sockets[2].url).toBe(sockets[1].url);
+  sockets[2].onmessage!(message(15));
+  expect(updates).toEqual([14, 15]);
+  offline();
+  expect(timers.size).toBe(0);
 });
