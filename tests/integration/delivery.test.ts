@@ -99,6 +99,11 @@ test("a chase closes the partial over and the next game continues the replay cur
   last.predictionTarget = { gameId, innings: 2, over: 1 };
   const tick = async (delivery: Delivery) =>
     commitDelivery(db, (await acquireLease(db, matchId, "sim"))!, delivery);
+  // Voiding the advertised over must not hide a missed current-attempt guard.
+  await expect(tick({ ...last, ball: { ...last.ball, attempt: 3 } }))
+    .rejects.toThrow("Unexpected over");
+  expect(await db.over.findFirst({ where: { gameId, innings: 1, over: 2 } }))
+    .toMatchObject({ state: "open" });
   await tick(last);
   expect(await db.over.findFirst({ where: { gameId, innings: 1, over: 2 } }))
     .toMatchObject({ state: "void" });
