@@ -1,3 +1,4 @@
+import { startWorker } from "./job-worker";
 import type { PrismaClient } from "@prisma/client";
 import { buckets, predictionPoints } from "../predictions";
 import { update, writeTransaction } from "./db/transaction";
@@ -44,9 +45,7 @@ export function settleOver(db: PrismaClient, sourceId: string) {
   });
 }
 
-export function startSettlement(db: PrismaClient, onSettled?: (gameId: string) => void) {
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout>;
+export function startSettlement(db: PrismaClient, onSettled?: (gameId: string) => void, hints?: EventTarget) {
   async function processNext() {
     const job = await db.job.findFirst({
       where: { kind: "settlement", completedAt: null, retryAt: { lte: new Date() } },
@@ -63,27 +62,9 @@ export function startSettlement(db: PrismaClient, onSettled?: (gameId: string) =
       });
       throw error;
     });
-    if (gameId) onSettled?.(gameId);
+    if (gameId) await onSettled?.(gameId);
     return true;
   }
 
-  async function run() {
-    try {
-      while (!stopped && await processNext()) {
-        // Drain the backlog serially, checking for shutdown between transactions.
-      }
-    } catch {
-      console.error("Prediction settlement failed");
-    }
-    if (!stopped) {
-      timer = setTimeout(() => { pending = run(); }, 1000);
-      timer.unref();
-    }
-  }
-  let pending = run();
-  return async () => {
-    stopped = true;
-    clearTimeout(timer);
-    await pending;
-  };
+  return startWorker("settlement", hints, processNext, 3000, 0);
 }

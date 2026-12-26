@@ -30,9 +30,9 @@ export function readLeaderboard(db: PrismaClient, matchId: string): Promise<Lead
 
 type LeaderboardEvent = Extract<LiveEvent, { type: "leaderboard" }>;
 
-export function startRankedSettlement(db: PrismaClient, publish: (event: LeaderboardEvent) => void) {
+export function startRankedSettlement(db: PrismaClient, publish: (event: LeaderboardEvent) => void, hints?: EventTarget) {
   const publisher = leaderboardPublisher(db, publish);
-  const stop = startSettlement(db, publisher.onSettled);
+  const stop = startSettlement(db, publisher.onSettled, hints);
   return async () => {
     await stop();
     await publisher.drain();
@@ -52,6 +52,7 @@ export function leaderboardPublisher(db: PrismaClient, publish: (event: Leaderbo
         const board = await readLeaderboard(db, matchId);
         if (board?.gameId === gameId) publish({ type: "leaderboard", matchId, ...board });
       }).catch(() => console.error("Leaderboard update unavailable"));
+      return pending;
     },
     drain: () => pending,
   };
