@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { getDb } from "@/lib/server/db/client";
 import { readMatchFeed } from "@/lib/server/db/match-feed";
+import { ScoreLoading } from "./score-loading";
 import { MatchCentre } from "./match-centre";
 
 async function Account() {
@@ -54,7 +55,7 @@ export default function Home() {
         </div>
       </header>
       <main>
-        <Suspense fallback={<p role="status" className="py-16 text-center">Loading the live score…</p>}>
+        <Suspense fallback={<ScoreLoading />}>
           <Demo />
         </Suspense>
       </main>
