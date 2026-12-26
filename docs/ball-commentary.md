@@ -47,9 +47,9 @@ cannot inspect account plans, other applications' usage or future pricing.
 Each request reserves `ceil((bytes + 512) × 0.0016 + maxTokens × 0.011)`
 before sending. Rounding up and counting each byte as a token provides a
 conservative estimate. Failed calls keep their reservation. A local dry run
-of the prompt for one dot ball measured 271 bytes and 40 output tokens
+of the prompt for one dot ball measured 338 bytes and 40 output tokens
 allowed (2 reserved neurons). A batch of all 12 simulator outcomes measured
-1,058 bytes and 480 allowed tokens (8 reserved). These are estimates. Measure
+1,598 bytes and 480 allowed tokens (9 reserved). These are estimates. Measure
 real usage and output acceptance with a dedicated account before claiming
 coverage. At 34,560 deliveries per day even two reserved neurons per ball
 would exceed the allocation.
@@ -62,13 +62,21 @@ would exceed the allocation.
   one minute across batches. Jobs retry after one, two and four minutes,
   then hourly. Quota resets at midnight UTC. Recovery waits for the next
   eligible retry.
-- The model chooses one complete English line per ID. Trim outer whitespace
-  and require an exact match with that delivery's alternatives before storage.
-  Inputs contain only the result, with distinct bat runs, all four extra
-  counts and dismissal kind in the cache key. No name, score, over, or
-  game context enters the prose. Reject duplicate IDs, missing punctuation,
-  invented facts and mismatched outcomes. Equivalent results deliberately
-  repeat wording.
+- For each distinct outcome the model selects three different 1-based
+  positions (all if fewer) from complete English alternatives. Each row
+  must have exactly an ID and its picks. Reject repeated IDs, duplicate,
+  fractional or out-of-range picks and wrong counts. The previous single
+  text response is accepted only after trimming and exact matching.
+  Store only listed lines of at most 100 characters. No player, score,
+  over, shot, field placement or game context is inferred.
+- Cache the selected strings as a JSON array under the existing model,
+  bat runs, four extra counts and dismissal kind key prefixed with
+  `variants/v1/`. Older workers ignore those keys on rollback. Revalidate
+  every cached line against the current outcome. When upgrading an old
+  entry, keep its exact valid text available during failures and cooldown.
+  Without a valid choice the job stays pending. Existing ball lines never
+  change. New balls cycle through the pool by sequence number, so outcomes
+  three deliveries apart can still repeat.
 - Store each line with its ball ID and model, update the template and
   complete the job in one lease-checked transaction. Publish only after
   commit. The enabled worker logs aggregate missing count, approximate
@@ -100,5 +108,8 @@ Run `bun run test:unit`, `bun run test:integration`, `bun run build` and
 `bun run test:contract`. The tests use synthetic provider responses and
 temporary loopback MongoDB replicas. They exercise malformed outputs, daily
 limits, lease takeover, cache reuse, slow inference, recovery and two hubs.
-Real provider acceptance, public-host timing and full-day capacity remain
-unverified.
+A disposable replay of 24 alternating dots and singles produced three
+distinct lines per outcome, four uses each, with one synthetic inference
+across two batches. This measures rotation under controlled selections.
+Production wording distribution, public-host timing and full-day capacity
+remain unverified.
