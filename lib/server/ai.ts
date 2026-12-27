@@ -14,6 +14,25 @@ type Transport = (url: string, options: RequestInit) => Promise<Response>;
 
 const daily = { commentary: 1200, chat: 2500, ask: 2500, summary: 1800 };
 
+export async function dailyUsage() {
+  const utcDay = new Date().toISOString().slice(0, 10);
+  const ids = Object.keys(daily).map(purpose => utcDay + "/" + purpose);
+  const rows = await getDb().aiUsage.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, requests: true, reserved: true },
+  }).catch(() => null);
+  const purposes = Object.fromEntries(Object.entries(daily).map(([purpose, cap]) => {
+    const row = rows?.find(entry => entry.id === utcDay + "/" + purpose);
+    return [purpose, {
+      cap, requests: rows ? row?.requests ?? 0 : null, reserved: rows ? row?.reserved ?? 0 : null,
+    }];
+  }));
+  return {
+    utcDay, scope: "database", status: rows ? "available" : "unavailable",
+    unit: "estimated-neurons", purposes,
+  };
+}
+
 async function reserve(db: PrismaClient, { system, prompt, purpose, maxTokens }: Request, now: number) {
   const bytes = Buffer.byteLength(system) + Buffer.byteLength(prompt);
   if (bytes > 8192 || !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 512) {
