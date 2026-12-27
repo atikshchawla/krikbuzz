@@ -6,6 +6,22 @@ Use the local gateway on port 3000. The examples assume a seeded `demo`
 match. IDs are strings. Innings and overs start at one. A match can span
 many games, so keep both `matchId` and `gameId`.
 
+## HTTP limits and browser features
+
+Login, signup, Ask, chat and prediction writes accept up to 8,192 bytes of
+JSON. Push subscription requests (POST, PUT and DELETE) accept 4,096 bytes.
+Count the full UTF-8 body, including whitespace. Once the existing access,
+rate and content-type checks pass, an oversized declared length or streamed
+body returns HTTP 413 with `Cache-Control: no-store` and
+`{"error":"Request body too large."}`. Chunked uploads have the same limits.
+Field validation still applies within those limits.
+
+Next responses disable MIME sniffing and framing and send only the origin
+as a referrer on cross-origin HTTPS requests. The permissions policy disables
+camera and geolocation while allowing same-origin microphone and native
+sharing. No script or connection policy is added. These limits apply to
+JSON readers, leaving WebSocket upgrades and bodyless actions unchanged.
+
 ## Read a snapshot and resume
 
 Run this in the browser console on the local match page. It requests only

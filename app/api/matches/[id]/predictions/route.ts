@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/server/read-json";
 import type { OverPredictionRequest } from "@/lib/contracts";
 import { buckets } from "@/lib/predictions";
 import { requireUser } from "@/lib/server/auth";
@@ -37,7 +38,9 @@ export async function GET(request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   const user = await requireUser(request);
   if (user instanceof Response) return user;
-  const input: unknown = await request.json().catch(() => null);
+  const body = await readJson(request);
+  if (body instanceof Response) return body;
+  const input = body.value;
   if (!valid(input)) return error(400, "Invalid innings, over or bucket.");
   const { id } = await context.params;
   try {

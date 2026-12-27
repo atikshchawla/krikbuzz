@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/server/read-json";
 import { connection } from "next/server";
 import { checkCredentialsRequest } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db/client";
@@ -12,29 +13,13 @@ export async function GET() {
   return reply({ publicKey: vapidDetails()?.publicKey ?? null });
 }
 
-async function readSubscription(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) return null;
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > 4096) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return parseSubscription(JSON.parse(Buffer.concat(chunks).toString()));
-}
-
 async function handle(request: Request) {
   if (!request.headers.get("origin")) return reply({}, 403);
   const error = checkCredentialsRequest(request);
   if (error) return error;
-  const subscription = await readSubscription(request).catch(() => null);
+  const body = await readJson(request, 4096);
+  if (body instanceof Response) return body;
+  const subscription = parseSubscription(body.value);
   if (!subscription) return reply({}, 400);
   const where = { ...subscription, matchId: "demo" };
   try {
