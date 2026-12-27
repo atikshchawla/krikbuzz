@@ -2,9 +2,19 @@
 
 import { useState } from "react";
 import type { Feed } from "@/lib/live-feed";
+import { MatchTimeline } from "./match-timeline";
 import { scoreMetrics } from "@/lib/t20";
 
 export function MatchAnalytics({ feed }: { feed: Feed }) {
+  return (
+    <>
+      <OverComparison feed={feed} />
+      <MatchTimeline feed={feed} />
+    </>
+  );
+}
+
+function OverComparison({ feed }: { feed: Feed }) {
   const [metric, setMetric] = useState<"Score" | "Run rate">("Score");
   const [selected, setSelected] = useState<number | null>(null);
   const chasing = feed.innings === 2;
