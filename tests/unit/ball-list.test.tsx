@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createSpeechCue } from "@/app/commentary-speech";
 import { BallList } from "@/app/ball-list";
 import type { BallEvent } from "@/lib/contracts";
 
@@ -25,4 +26,22 @@ test("the commentary language defaults to English for server rendering", () => {
   expect(html).toContain('value="en" selected=""');
   expect(html).toContain("हिन्दी");
   expect(html).toContain("Hinglish");
+});
+
+test("live speech starts off and keeps commentary readable before browser support is known", () => {
+  const html = renderToStaticMarkup(<BallList feed={{ ...boundary, balls: [boundary] }} />);
+  expect(html).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="false"[^>]*disabled=""[^>]*>Read aloud/);
+  expect(html).toContain("Four!");
+});
+
+test("speech consumes muted, hidden and replayed cues and reads the current language once", () => {
+  const cue = createSpeechCue();
+  expect(cue(boundary, false, "en")).toBeUndefined();
+  expect(cue(boundary, true, "en")).toBeUndefined();
+  const next = { ...boundary, seq: 15 };
+  expect(cue(next, true, "en", "Through cover!")).toEqual({ text: "Through cover!", lang: "en-IN" });
+  expect(cue(next, true, "hi", "Late update")).toBeUndefined();
+  expect(cue({ ...boundary, seq: 16 }, true, "hi", "Four!")).toEqual({ text: "चौका!", lang: "hi-IN" });
+  expect(cue({ ...boundary, seq: 17 }, true, "hi-Latn")).toEqual({ text: "Chauka!", lang: "en-IN" });
+  expect(cue(next, true, "en")).toBeUndefined();
 });
