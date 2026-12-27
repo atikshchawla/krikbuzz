@@ -1,4 +1,4 @@
-import Link from "next/link";
+/* eslint-disable @next/next/no-html-link-for-pages -- History links must work independently of the client router. */
 import { getDb } from "@/lib/server/db/client";
 import { readHistory } from "@/lib/server/db/history";
 import { GameTime } from "./game-time";
@@ -17,21 +17,23 @@ export default async function History({ searchParams }: PageProps<"/history">) {
       <ul className="divide-y divide-line bg-surface sm:rounded-2xl">
         {games.map(game => (
           <li key={game.id}>
-            <Link href={`/history/${game.id}`} prefetch={false}
+            <a href={`/history/${game.id}`}
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-4 hover:bg-wash focus-visible:-outline-offset-4 sm:px-6">
               <div>
                 <GameTime start={game.startedAt} />
-                <h2 className="mt-1 font-bold sm:text-lg">{game.home.name} <span className="font-normal text-muted">vs</span> {game.away.name}</h2>
+                <h2 className="mt-1 font-bold sm:text-lg">{game.home.name} {game.score.target !== null && <span className="tabular-nums">{game.score.target - 1}</span>}
+                  <span className="mx-2 font-normal text-muted">vs</span>
+                  {game.away.name} <span className="tabular-nums">{game.score.runs}/{game.score.wickets}</span></h2>
                 <p className="text-sm font-semibold text-field">{game.result}</p>
               </div>
-              <span className="text-sm font-bold text-club">Scorecard →</span>
-            </Link>
+              <span className="text-sm font-bold text-club">View scorecard →</span>
+            </a>
           </li>
         ))}
       </ul>
       <nav aria-label="History pages" className="flex justify-between px-4 font-bold text-club sm:px-0">
-        {before && <Link href="/history" prefetch={false} className="py-3 hover:underline">← Latest games</Link>}
-        {next && <Link href={`/history?before=${next}`} prefetch={false} className="ml-auto py-3 hover:underline">Older games →</Link>}
+        {before && <a href="/history" className="py-3 hover:underline">← Latest games</a>}
+        {next && <a href={`/history?before=${next}`} className="ml-auto py-3 hover:underline">Older games →</a>}
       </nav>
     </>
   );

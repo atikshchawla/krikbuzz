@@ -69,7 +69,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
   const unused = feed.lineups[innings].filter((name) => !batters.some((b) => b.name === name));
   const { wides, noBalls, byes, legByes } = extras;
   return (
-    <section aria-label={team + " innings"} className="bg-surface pb-2 sm:rounded-2xl">
+    <section id={`innings-${innings}`} aria-label={team + " innings"} className="bg-surface pb-2 sm:rounded-2xl">
       <h3 className="flex flex-wrap items-baseline justify-between gap-1 px-3 py-4 text-lg font-bold tracking-tight sm:px-6 sm:text-xl">
         <span className="flex items-center gap-2"><Crest team={team} />{team} <span className="text-sm font-medium text-muted">· {innings === 1 ? "1st" : "2nd"} innings</span></span>
         <span className="tabular-nums">{runs}/{wickets} <span className="text-sm font-medium text-muted">({scoreMetrics(score).overs} ov)</span></span>

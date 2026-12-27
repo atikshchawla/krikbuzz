@@ -33,7 +33,7 @@ export async function readHistory(db: PrismaClient, matchId: string, before?: st
       ] }),
     },
     select: {
-      id: true, startedAt: true, result: true,
+      id: true, startedAt: true, result: true, score: true,
       home: { select: { name: true } }, away: { select: { name: true } },
     },
     orderBy: [{ startedAt: "desc" }, { id: "desc" }],

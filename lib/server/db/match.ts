@@ -1,21 +1,7 @@
 import type { Game, Prisma, PrismaClient } from "@prisma/client";
 import type { BallEvent, Innings, MatchSnapshot } from "@/lib/contracts";
 import { archivedBalls } from "./archive";
-
-const home = {
-  name: "Mumbai",
-  players: [
-    "Ari Shah", "Dev Rai", "Neil Sen", "Adi Kale", "Sam Bose", "Jay Roy",
-    "Kiran Das", "Ira Dhar", "Hari Pal", "Nikhil Nath", "Vik Seth",
-  ],
-};
-const away = {
-  name: "Chennai",
-  players: [
-    "Tej Nair", "Aman Gill", "Ash Singh", "Naveen Rao", "Sahil Dev", "Ram Ali",
-    "Akash Lal", "Yash Sah", "Parth Dey", "Sid Bedi", "Dhruv Jain",
-  ],
-};
+import { fixtures, home, away } from "../../demo-teams";
 
 export function nextTeams(game: Pick<Game, "matchId" | "home" | "away">) {
   const samePlayers = (players: string[], original: string[]) =>
@@ -23,6 +9,14 @@ export function nextTeams(game: Pick<Game, "matchId" | "home" | "away">) {
   if (game.matchId === "demo" && game.home.name === "Harbour Hawks" && game.away.name === "Summit Foxes" &&
       samePlayers(game.home.players, home.players) && samePlayers(game.away.players, away.players)) {
     return { home, away };
+  }
+  if (game.matchId === "demo") {
+    const index = fixtures.findIndex(([a, b]) => a.name === game.home.name && b.name === game.away.name &&
+      samePlayers(a.players, game.home.players) && samePlayers(b.players, game.away.players));
+    if (index >= 0) {
+      const [nextHome, nextAway] = fixtures[(index + 1) % fixtures.length];
+      return { home: nextHome, away: nextAway };
+    }
   }
   return { home: game.home, away: game.away };
 }

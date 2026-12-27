@@ -1,4 +1,4 @@
-import Link from "next/link";
+/* eslint-disable @next/next/no-html-link-for-pages -- History links must work independently of the client router. */
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/server/db/client";
 import { readArchivedGame } from "@/lib/server/db/history";
@@ -19,10 +19,14 @@ export default async function ArchivedScorecard({ params }: PageProps<"/history/
   return (
     <>
       <div className="px-4 sm:px-0">
-        <Link href="/history" prefetch={false} className="inline-block pb-3 font-bold text-club hover:underline">← Match history</Link>
+        <a href="/history" className="inline-block pb-3 font-bold text-club hover:underline">← Match history</a>
         <div><GameTime start={startedAt} /></div>
         <h1 className="my-1 text-xl font-black tracking-tight sm:text-3xl">{feed.bowlingTeam} vs {feed.battingTeam}</h1>
       </div>
+      <nav aria-label="Jump to scorecard" className="flex flex-wrap gap-x-5 px-4 font-bold text-club sm:px-0">
+        <a className="py-3 underline" href="#innings-1">{feed.bowlingTeam} batting</a>
+        <a className="py-3 underline" href="#innings-2">{feed.battingTeam} batting</a>
+      </nav>
       <MatchRecap feed={feed} result={result} summaries={summaries} />
       <Scorecard feed={feed} />
     </>
