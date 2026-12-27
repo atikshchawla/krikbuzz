@@ -13,6 +13,7 @@ test("the deployed indexes enforce deduplication and support ordered match queri
     ["Standing", { gameId: 1, userId: 1 }, true],
     ["Standing", { gameId: 1, points: -1, userId: 1 }, false],
     ["ChatMessage", { matchId: 1, timestamp: 1, _id: 1 }, false],
+    ["ChatReaction", { userId: 1, messageId: 1 }, true],
     ["Commentary", { ballId: 1 }, true],
     ["Summary", { gameId: 1, innings: 1 }, true],
     ["PushSubscription", { endpoint: 1 }, true],
