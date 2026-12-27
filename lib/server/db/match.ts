@@ -1,20 +1,30 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Game, Prisma, PrismaClient } from "@prisma/client";
 import type { BallEvent, Innings, MatchSnapshot } from "@/lib/contracts";
 
 const home = {
-  name: "Harbour Hawks",
+  name: "Mumbai",
   players: [
     "Ari Shah", "Dev Rai", "Neil Sen", "Adi Kale", "Sam Bose", "Jay Roy",
     "Kiran Das", "Ira Dhar", "Hari Pal", "Nikhil Nath", "Vik Seth",
   ],
 };
 const away = {
-  name: "Summit Foxes",
+  name: "Chennai",
   players: [
     "Tej Nair", "Aman Gill", "Ash Singh", "Naveen Rao", "Sahil Dev", "Ram Ali",
     "Akash Lal", "Yash Sah", "Parth Dey", "Sid Bedi", "Dhruv Jain",
   ],
 };
+
+export function nextTeams(game: Pick<Game, "matchId" | "home" | "away">) {
+  const samePlayers = (players: string[], original: string[]) =>
+    players.length === original.length && players.every((name, i) => name === original[i]);
+  if (game.matchId === "demo" && game.home.name === "Harbour Hawks" && game.away.name === "Summit Foxes" &&
+      samePlayers(game.home.players, home.players) && samePlayers(game.away.players, away.players)) {
+    return { home, away };
+  }
+  return { home: game.home, away: game.away };
+}
 
 export async function seedMatch(db: PrismaClient, matchId = "demo") {
   await db.$transaction(async (tx) => {
@@ -72,10 +82,11 @@ export async function readBalls(
       omit: { id: true },
     });
     if (!page.length) throw new Error("Missing delivery in replay");
-    for (const ball of page) {
+    for (const { teamChange, ...ball } of page) {
       if (ball.seq !== cursor + 1) throw new Error("Missing delivery in replay");
       events.push({
         ...ball,
+        ...(teamChange && { teamChange }),
         type: "ball",
         innings: inning(ball.innings),
         timestamp: ball.timestamp.toISOString(),

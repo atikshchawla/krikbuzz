@@ -15,7 +15,8 @@ export async function GET(request: Request, context: RouteContext<"/api/matches/
       where: { matchId: id, gameId, innings: Number(innings), over: Number(over) },
       orderBy: { seq: "desc" }, omit: { id: true },
     });
-    const balls: BallsResponse["balls"] = rows.map((row) => ({
+    const balls: BallsResponse["balls"] = rows.map(({ teamChange, ...row }) => ({
+      ...(teamChange && { teamChange }),
       ...row, type: "ball", innings: innings === "1" ? 1 : 2, timestamp: row.timestamp.toISOString(),
     }));
     return Response.json({ balls }, { headers });

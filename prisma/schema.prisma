@@ -123,7 +123,13 @@ type Wicket {
   kind   String
 }
 
+type TeamChange {
+  battingTeam String
+  bowlingTeam String
+}
+
 model Ball {
+  teamChange TeamChange?
   id         String   @id @default(auto()) @map("_id") @db.ObjectId
   matchId    String
   seq        Int

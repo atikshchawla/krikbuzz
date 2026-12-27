@@ -1,4 +1,4 @@
-import { readMatchInTransaction } from "./match";
+import { nextTeams, readMatchInTransaction } from "./match";
 import type { Game, Prisma, PrismaClient } from "@prisma/client";
 import { update, writeTransaction, type MongoUpdate } from "./transaction";
 import { ObjectId } from "bson";
@@ -31,7 +31,7 @@ export type Lease = NonNullable<Awaited<ReturnType<typeof acquireLease>>>;
 
 export type Delivery = {
   previousGame?: Game;
-  ball: Omit<BallEvent, "type" | "matchId" | "gameId" | "seq">;
+  ball: Omit<BallEvent, "type" | "matchId" | "gameId" | "seq" | "teamChange">;
   state: Prisma.InputJsonObject;
   predictionTarget: PredictionTarget | null;
   end?: "over" | "innings" | { result: string };
@@ -58,8 +58,12 @@ export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Deliver
     if (!claimed) return null;
 
     const snapshot = { innings: ball.innings, score: ball.score, state, predictionTarget };
+    let teamChange: BallEvent["teamChange"];
     if (previousGame) {
-      const { home, away } = previousGame;
+      const { home, away } = nextTeams(previousGame);
+      if (home.name !== previousGame.home.name || away.name !== previousGame.away.name) {
+        teamChange = { battingTeam: home.name, bowlingTeam: away.name };
+      }
       await tx.game.createMany({
         data: [{
           id: gameId, matchId, home, away, ...snapshot,
@@ -76,7 +80,7 @@ export function commitDelivery(db: PrismaClient, lease: Lease, delivery: Deliver
       }]);
       if (!updated) throw new Error("Expected active game");
     }
-    const event = { ...ball, matchId, gameId, seq: seq + 1 };
+    const event = { ...ball, matchId, gameId, seq: seq + 1, ...(teamChange && { teamChange }) };
     // Supplying the ObjectId lets jobs reference the ball without a readback.
     const sourceId = new ObjectId().toHexString();
     await tx.ball.createMany({

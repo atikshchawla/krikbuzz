@@ -61,7 +61,7 @@ export async function readArchivedGame(db: PrismaClient, matchId: string, gameId
     while (true) {
       const page = await db.ball.findMany({
         where: { matchId, gameId, innings, seq: { gt: seq } },
-        orderBy: { seq: "asc" }, take: 128, omit: { id: true },
+        orderBy: { seq: "asc" }, take: 128, omit: { id: true, teamChange: true },
       });
       for (const ball of page) {
         if (seq && ball.seq !== seq + 1) return null;

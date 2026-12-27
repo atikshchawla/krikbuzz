@@ -1,4 +1,5 @@
 import type { ScoreImage } from "@/lib/score-image";
+import { teamColor } from "./team-color";
 
 export async function scorePng({ first, second, context }: ScoreImage) {
   const canvas = document.createElement("canvas");
@@ -46,13 +47,12 @@ export async function scorePng({ first, second, context }: ScoreImage) {
     ctx.fillText(value, x, y, width);
   }
   label("Krikbuzz", 72, 112, 62, mint);
-  label("T20  /  SCORECARD", 603, 106, 40, "white", 405);
+  label("SIMULATED T20  /  SCORECARD", 438, 106, 36, "white", 570);
   ctx.fillStyle = "#ffffff44";
   ctx.fillRect(72, 165, 936, 3);
   [first, second].forEach(({ team, total, overs }, i) => {
     const y = 280 + i * 327;
-    const accent = team === "Summit Foxes" ? "#ffab62" : "#74e9ed";
-    label(team, 72, y, 60, accent, 650);
+    label(team, 72, y, 60, teamColor(team), 650);
     label(total, 66, y + 163, overs ? 150 : 85, "white", 465);
     label(overs, 554, y + 158, 45, "#d3e4ff", 175);
   });

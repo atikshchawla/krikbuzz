@@ -3,8 +3,18 @@ import type { BallEvent } from "@/lib/contracts";
 import styles from "./delivery.module.css";
 import type { Feed } from "@/lib/live-feed";
 import { scoreMetrics } from "@/lib/t20";
+import { teamColor } from "./team-color";
 
 export function Crest({ team }: { team: string }) {
+  if (team === "Mumbai" || team === "Chennai") {
+    return (
+      <svg aria-hidden="true" className="size-[1.55em] shrink-0" viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="19" fill={teamColor(team)} />
+        <path fill="none" stroke="var(--color-night)" strokeWidth="4" strokeLinejoin="round"
+          d={team === "Mumbai" ? "M11 30V11l9 12 9-12v19" : "M28 14a10 10 0 1 0 0 12"} />
+      </svg>
+    );
+  }
   const fox = team === "Summit Foxes";
   if (!fox && team !== "Harbour Hawks") return null;
   return (
@@ -69,7 +79,7 @@ export function Scoreboard({ feed, status, delivery }: { feed: Feed; status: str
             <span className={status === "Live" ? "size-2 rounded-full bg-signal" : "size-2 rounded-full bg-amber-300"} />
             {status}
           </span>
-          T20 · {innings === 1 ? "1st" : "2nd"} innings
+          Simulated T20 · {innings === 1 ? "1st" : "2nd"} innings
           <Viewers key={feed.matchId} matchId={feed.matchId} live={status === "Live"} />
         </div>
         <h2 className="mt-2 flex items-center gap-2 text-lg font-bold tracking-tight sm:mt-4 sm:text-2xl">
