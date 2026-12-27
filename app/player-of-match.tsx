@@ -1,3 +1,4 @@
+import { PlayerName } from "./player-profiles";
 import type { Feed } from "@/lib/live-feed";
 import { playerOfMatch, wicketPoints } from "@/lib/player-of-match";
 
@@ -15,7 +16,7 @@ export function PlayerOfMatch({ feed }: { feed: Feed }) {
           <li key={JSON.stringify([team, name])} className="py-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
               <p className="wrap-anywhere text-xl font-bold tracking-tight sm:text-2xl">
-                {name} <span className="text-sm font-medium tracking-normal text-muted">{team}</span>
+                <PlayerName name={name} team={team} /> <span className="text-sm font-medium tracking-normal text-muted">{team}</span>
               </p>
               <strong className="text-club">{points} {points === 1 ? "point" : "points"}</strong>
             </div>

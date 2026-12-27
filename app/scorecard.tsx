@@ -1,3 +1,5 @@
+import { PlayerName, PlayerProfiles } from "./player-profiles";
+import { Fragment } from "react";
 import { PlayerOfMatch } from "./player-of-match";
 import { ScoreExport } from "./score-export";
 import { scoreImage } from "@/lib/score-image";
@@ -28,7 +30,7 @@ const table = "w-full text-center text-xs min-[360px]:text-sm tabular-nums sm:te
 const row = "wrap-anywhere py-2.5 pl-3 text-left font-semibold sm:pl-6";
 const note = "block text-xs font-normal text-muted sm:text-sm";
 
-function PartnershipSummary({ stand, complete }: { stand: Partnership; complete: boolean }) {
+function PartnershipSummary({ stand, complete, team }: { team: string; stand: Partnership; complete: boolean }) {
   const { pair, runs, legalBalls, extras, endedByWicket } = stand;
   const label = complete ? "Final" : endedByWicket ? "Last" : "Current";
   return (
@@ -45,7 +47,7 @@ function PartnershipSummary({ stand, complete }: { stand: Partnership; complete:
       <div className="grid grid-cols-[1fr_auto_1fr] gap-2">
         {pair.map((batter, index) => (
           <p key={batter.name} className={index ? "col-start-3 text-right text-field" : "text-club"}>
-            <span className="block wrap-anywhere font-semibold">{batter.name}</span>
+            <span className="block wrap-anywhere font-semibold"><PlayerName team={team} name={batter.name} /></span>
             <span className="sr-only">Runs (balls faced) </span>{batter.runs} ({batter.balls})
           </p>
         ))}
@@ -72,7 +74,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
         <span className="flex items-center gap-2"><Crest team={team} />{team} <span className="text-sm font-medium text-muted">· {innings === 1 ? "1st" : "2nd"} innings</span></span>
         <span className="tabular-nums">{runs}/{wickets} <span className="text-sm font-medium text-muted">({scoreMetrics(score).overs} ov)</span></span>
       </h3>
-      {card.partnership && <PartnershipSummary stand={card.partnership} complete={!current || complete} />}
+      {card.partnership && <PartnershipSummary team={team} stand={card.partnership} complete={!current || complete} />}
       <table className={table}>
         <caption className="sr-only">{team} batting</caption>
         <Columns label="Batter" stats={batting} />
@@ -80,7 +82,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
           {batters.map((b) => (
             <tr key={b.name}>
               <th scope="row" className={row}>
-                {b.name}
+                <PlayerName team={team} name={b.name} />
                 <span className={b.dismissal ? note : "block text-xs font-semibold text-field sm:text-sm"}>
                   {b.dismissal ?? "Not out"}
                 </span>
@@ -94,7 +96,9 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
       </table>
       <div className="space-y-2 border-t border-line px-3 py-3 text-sm text-muted sm:px-6">
         <p><b className="text-ink">Extras {wides + noBalls + byes + legByes}</b> · {wides} wd, {noBalls} nb, {byes} b, {legByes} lb</p>
-        {unused.length > 0 && <p><b className="text-ink">{complete ? "Did not bat" : "Yet to bat"}</b> · {unused.join(", ")}</p>}
+        {unused.length > 0 && <p><b className="text-ink">{complete ? "Did not bat" : "Yet to bat"}</b> · {unused.map((name, index) => (
+          <Fragment key={index + name}>{index > 0 && ", "}<PlayerName team={team} name={name} /></Fragment>
+        ))}</p>}
       </div>
       {fallOfWickets.length > 0 && (
         <div className="border-t border-line px-3 py-3 text-sm sm:px-6">
@@ -107,7 +111,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
                   <span aria-hidden="true">{fall.runs}/{fall.wickets}</span>
                   <span className="sr-only">Wicket {fall.wickets} at {fall.runs} runs, </span>
                 </strong>{" "}
-                <span className="wrap-anywhere font-medium">{fall.player}</span>
+                <span className="wrap-anywhere font-medium"><PlayerName team={team} name={fall.player} /></span>
                 <span className={note}>{scoreMetrics(fall).overs} overs</span>
               </li>
             ))}
@@ -123,7 +127,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
             return (
               <tr key={b.name}>
                 <th scope="row" className={row}>
-                  {b.name}
+                  <PlayerName team={opponent} name={b.name} />
                   <span className={note}>{b.wides} wd · {b.noBalls} nb</span>
                 </th>
                 <td>{overs}</td><td>{b.maidens}</td><td>{b.runs}</td>
@@ -141,11 +145,16 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
 export function Scorecard({ feed }: { feed: Feed }) {
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PlayerOfMatch feed={feed} />
-      <ScoreExport key={feed.gameId} image={scoreImage(feed)} />
-      <MatchAnalytics key={feed.gameId} feed={feed} />
-      {feed.innings === 2 && <InningsTables feed={feed} innings={2} />}
-      <InningsTables feed={feed} innings={1} />
+      <PlayerProfiles key={feed.gameId} feed={feed} header={
+        <>
+          <PlayerOfMatch feed={feed} />
+          <ScoreExport image={scoreImage(feed)} />
+        </>
+      }>
+        <MatchAnalytics feed={feed} />
+        {feed.innings === 2 && <InningsTables feed={feed} innings={2} />}
+        <InningsTables feed={feed} innings={1} />
+      </PlayerProfiles>
     </div>
   );
 }
