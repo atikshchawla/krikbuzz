@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type ComponentType, useRef } from "react";
 import type { BallEvent } from "@/lib/contracts";
@@ -117,10 +116,12 @@ export function MatchCentre({ initial }: { initial: Feed }) {
             </div>
             <MatchSounds delivery={latest} />
             <WicketAlerts />
-            <Link href="/history" prefetch={false}
+            {/* Close the modal before leaving, including when Back restores this document. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- A retained modal makes the destination inert. */}
+            <a href="/history" onClick={() => tools.current?.close()}
               className="flex min-h-12 items-center justify-between px-4 text-sm font-bold text-club hover:bg-wash sm:px-6">
               Match history <span aria-hidden="true">→</span>
-            </Link>
+            </a>
             <InningsSummaries key={feed.gameId} feed={feed} />
           </dialog>
         </>
