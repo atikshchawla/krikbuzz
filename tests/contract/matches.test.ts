@@ -295,3 +295,45 @@ test("Ask protects the route, answers through the stored sequence and refuses fo
     answer: "I can only answer questions about recorded play in this game.",
   });
 }, 15_000);
+
+test("direct admin access checks the current role on every uncached page and API request", async () => {
+  const email = crypto.randomUUID() + "@example.test";
+  const signup = await fetch(url("/api/auth/signup"), {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "Private fixture", email, password: crypto.randomUUID() }),
+  });
+  expect(signup.status).toBe(200);
+  const { user, token } = await signup.json() as AuthResponse;
+  const cookie = signup.headers.get("set-cookie")!.split(";")[0];
+  async function check(status: number) {
+    const headers = new Headers();
+    if (status !== 401) headers.set("cookie", cookie);
+    const page = await fetch(url("/admin"), { headers });
+    const api = await fetch(url("/api/admin/resources"), { headers });
+    expect(page.headers.get("cache-control")).toContain("no-store");
+    expect(api.headers.get("cache-control")).toContain("no-store");
+    expect(api.status).toBe(status);
+    const html = await page.text();
+    const json = await api.text();
+    for (const value of [email, user.name, token]) expect(html + json).not.toContain(value);
+    if (status === 200) {
+      expect(html).toContain("Match operations");
+      expect(html).toContain("Simulate one ball");
+      const data = JSON.parse(json);
+      expect(data.storage.dataBytes).toBeGreaterThan(0);
+      expect(data.match.seq).toBeGreaterThanOrEqual(0);
+      expect(data.pendingCommentary.count).toBeGreaterThanOrEqual(0);
+    } else {
+      expect(html).toContain("Admin access required");
+      expect(html).not.toContain("AI budgets");
+      expect(html).not.toContain("Simulate one ball");
+      expect(Object.keys(JSON.parse(json))).toEqual(["error"]);
+    }
+  }
+  await check(401);
+  await check(403);
+  await db.user.update({ where: { id: user.id }, data: { role: "admin" } });
+  await check(200);
+  await db.user.update({ where: { id: user.id }, data: { role: "fan" } });
+  await check(403);
+});

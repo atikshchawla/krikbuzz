@@ -1,14 +1,39 @@
 # Resource usage
 
+## Admin dashboard
+
+Sign in as an admin and open `/admin` directly. The page and API share the
+same request-time authorization and snapshot reader. The streamed page can
+return HTTP 200 with an access message alone. No dashboard data is rendered
+on denial. Refresh reloads the page and rechecks access. There is no polling.
+
+**Simulate one ball** asks for confirmation before posting once to
+`/api/matches/demo/simulate`. A delivery changes the shared score and can
+trigger wicket notifications. Automatic play may advance the sequence too.
+A timeout leaves the outcome unknown. Refresh and check before trying again.
+
 ## GET /api/admin/resources
 
 Send the usual admin session cookie or bearer token. All responses use
 `Cache-Control: no-store`. Guests get 401, fans 403 and failed session
 verification 503. Only authenticated admins receive the 200 JSON snapshot.
-Individual sources can degrade independently. The endpoint performs one
-ledger query after authentication and requests a snapshot over private
-parent-child IPC. It never probes Redis or calls the AI provider.
+Individual sources can degrade independently. After authorization, the
+reader queries the daily ledger, requests private gateway IPC and reads
+the metrics below. It never probes Redis or calls the AI provider.
 
+- `capturedAt` records snapshot assembly in UTC. Reads are independent.
+- `match` uses a demo ID lookup and at most one indexed delivery lookup.
+  `seq` counts attempts across games. `leaseActive` means the lease has
+  time left. It cannot prove a worker is healthy. `lastBall` is the UTC
+  delivery timestamp or null before play or when the lookup fails.
+- `pendingCommentary` covers all unfinished commentary jobs, including
+  retries and leased work across matches. An indexed aggregation stops at
+  101 matches and returns at most 100 as `count`, with `more` for overflow.
+- `storage` reports logical `dataBytes` and `indexBytes` from MongoDB
+  dbStats. Both dbStats and the job aggregation use a 1 s server time limit.
+  Missing permissions or failed reads yield null for the affected metric.
+- Gateway IPC omits viewer and hub totals. Moderation verdicts are not
+  persisted. The dashboard marks these counts unavailable.
 - `providerBilling` is always null. Provider charges, remaining free tier,
   account-wide activity and actual token consumption are unavailable.
 - `ai` has `scope: "database"`, `utcDay` (YYYY-MM-DD), `status` and

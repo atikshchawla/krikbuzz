@@ -112,3 +112,35 @@ test("private IPC correlates replies, drops extra fields and removes listeners",
   expect(await readFanout(ipc)).toEqual({ scope: "gateway-process", status: "unavailable" });
   expect(ipc.listenerCount("message")).toBe(0);
 });
+
+test("admin snapshot exposes only operational scalars and caps unfinished jobs", async () => {
+  fixture("admin");
+  const database = db.getDb();
+  const timestamp = new Date("2026-01-01T12:00:00Z");
+  Object.assign(database, {
+    match: { findUnique: async () => ({ seq: 42, leaseUntil: new Date(Date.now() + 60000), leaseOwner: "hidden" }) },
+    ball: { findUnique: async () => ({ timestamp, striker: "hidden" }) },
+    job: { aggregateRaw: async () => [{ count: 101 }] },
+    $runCommandRaw: async () => ({ dataSize: 120, indexSize: 50, db: "hidden" }),
+  });
+  const body = await (await request()).json();
+  expect(body.match).toEqual({ seq: 42, leaseActive: true, lastBall: timestamp.toISOString() });
+  expect(body.pendingCommentary).toEqual({ count: 100, more: true });
+  expect(body.storage).toEqual({ dataBytes: 120, indexBytes: 50 });
+  expect(JSON.stringify(body)).not.toContain("hidden");
+});
+
+test("failed delivery and storage reads preserve sequence and a verified empty queue", async () => {
+  fixture("admin");
+  Object.assign(db.getDb(), {
+    match: { findUnique: async () => ({ seq: 9, leaseUntil: new Date(0) }) },
+    ball: { findUnique: async () => { throw new Error("hidden"); } },
+    job: { aggregateRaw: async () => [] },
+    $runCommandRaw: async () => { throw new Error("hidden"); },
+  });
+  const body = await (await request()).json();
+  expect(body.match).toEqual({ seq: 9, leaseActive: false, lastBall: null });
+  expect(body.pendingCommentary).toEqual({ count: 0, more: false });
+  expect(body.storage).toBeNull();
+  expect(JSON.stringify(body)).not.toContain("hidden");
+});
