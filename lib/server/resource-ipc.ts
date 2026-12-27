@@ -9,7 +9,7 @@ type Ipc = Pick<EventEmitter, "on" | "off"> & {
 };
 
 const scope = "gateway-process";
-const unavailable = { scope, status: "unavailable" };
+const unavailable = { scope, status: "unavailable" } as const;
 
 // Only the authenticated route asks the parent for a snapshot. Standalone
 // Next and a disconnected or stalled gateway have no observable counters.
