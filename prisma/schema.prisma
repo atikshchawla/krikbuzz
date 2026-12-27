@@ -187,11 +187,35 @@ model Standing {
   @@index([gameId, points(sort: Desc), userId])
 }
 
+type ChatQuote {
+  id   String
+  name String
+  text String
+}
+
+type ReactionCounts {
+  version Int
+  clap    Int
+  heart   Int
+  fire    Int
+}
+
+model ChatReaction {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String @db.ObjectId
+  messageId String @db.ObjectId
+  choice    String
+
+  @@unique([userId, messageId])
+}
+
 model ChatMessage {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   matchId   String
   authorId  String   @db.ObjectId
   text      String
+  quote     ChatQuote?
+  reactions ReactionCounts?
   timestamp DateTime @default(now())
 
   @@index([matchId, timestamp, id])

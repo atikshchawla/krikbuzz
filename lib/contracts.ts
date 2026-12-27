@@ -21,7 +21,7 @@ export type OverPredictionRequest = {
 export type PredictionTarget = Omit<OverPredictionRequest, "bucket"> & {
   gameId: string;
 };
-export type ChatRequest = { text: string };
+export type ChatRequest = { text: string; replyTo?: string };
 export type AskRequest = { question: string };
 export type AskResponse = { answer: string; sourceSeq?: number; aiUnavailable?: boolean };
 
@@ -65,12 +65,17 @@ export type BallEvent = {
 
 export type BallsResponse = { balls: BallEvent[] };
 
+export const reactionLabels = { clap: "👏", heart: "❤️", fire: "🔥" } as const;
+export type Reaction = keyof typeof reactionLabels;
 export type ChatMessage = {
+  reactions?: Record<Reaction, number> & { version: number };
+  quote?: { id: string; name: string; text: string };
   id: string;
   author: { id: string; name: string };
   text: string;
   timestamp: string;
 };
+export type ViewerMessage = ChatMessage & { mine?: Reaction | null };
 export type LeaderboardResponse = {
   gameId: string;
   standings: { userId: string; name: string; points: number; rank: number }[];

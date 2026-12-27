@@ -3,7 +3,7 @@
 [Desktop screenshot](images/chat-desktop.png) · [Mobile screenshot](images/chat-mobile.png)
 
 Open `/?panel=chat` on the gateway. Guests can read the latest 50 messages for
-the match, across game changes. Sending as a guest offers `/login?panel=chat`.
+the match, across game changes. Guests see a link to `/login?panel=chat`.
 Sign-in returns to the panel. It does not save or submit the draft.
 
 ## Contract
@@ -17,6 +17,21 @@ Sign-in returns to the panel. It does not save or submit the draft.
   Only committed messages reach the gateway via private IPC and the existing
   match socket as `{type:"chat",matchId,message}`. Chat never moves the ball
   cursor. On reconnect the panel merges history and live arrivals by ID.
+- For a reply, add `replyTo` with a message ID from this match. The server
+  snapshots the parent ID, display name and up to 80 code points in `quote`.
+  Quotes never nest. Only the new text goes through the usual moderation.
+  Cancel or press Escape in the composer to keep the draft without the quote.
+- Authenticated `PUT` on the same path takes `{messageId, choice}`. Choose
+  `clap` 👏, `heart` ❤️, `fire` 🔥 or JSON `null` to remove. Sending the
+  current choice again returns 200 without writing or broadcasting. Both
+  write methods share the body limit, origin checks and Redis quota.
+  Malformed IDs return 400 and missing or cross-match targets return 404.
+- Public history and chat events carry absolute `reactions` counts and a
+  per-message version after the first change. Never sum socket events.
+  The PUT response and authenticated `GET ?viewer=1` include the caller's
+  `mine` choice or null. Viewer history is private and uncached, with
+  `signedIn: false` and public messages for guests. Other sessions recover
+  their own selection on reload or reconnect. No reactor list is exposed.
 - Expect 401 for guests, 403 for invalid cookie origins, 404 for unknown
   matches, 415 for non-JSON, 400 for invalid text and 422 for abuse.
   The body limit is 8 KiB. Normalization applies NFKC, removes format
@@ -37,8 +52,15 @@ Use the [gateway](free-cloud-runtime.md), [storage](storage.md),
 [session settings](email-auth.md) and [AI adapter](ball-commentary.md).
 Configure REDIS_URL (rediss), CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
 on the server. Redis must allow EVAL, TIME, sorted-set commands and PEXPIRE.
-No schema migration is required. Only literal redis://127.0.0.1:PORT can use
+Only literal redis://127.0.0.1:PORT can use
 plaintext for local tests.
+
+Before enabling writes, regenerate Prisma with `bun run db:generate` and
+apply the reviewed schema with `bun run prisma db push` on a MongoDB replica
+set. Verify the unique ChatReaction index on `{userId: 1, messageId: 1}`.
+The private row and fixed-size message counts change in one transaction.
+Existing messages need no backfill. Roll back the app and gateway together
+and keep the new collection, index and optional fields for a later rollout.
 
 Run a disposable Redis 8 on loopback. Set REDIS_TEST_PORT to its port for
 both integration and contract tests. CI supplies this service. Without the
