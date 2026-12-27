@@ -18,3 +18,11 @@ test("the latest delivery leads the feed once, before filters and older play", (
   expect(html.indexOf("Tej to Ari")).toBeLessThan(html.indexOf("Commentary over"));
   expect(html.indexOf("Raj to Ari")).toBeGreaterThan(html.indexOf("Delivery type"));
 });
+
+test("the commentary language defaults to English for server rendering", () => {
+  const html = renderToStaticMarkup(<BallList feed={{ ...boundary, balls: [boundary] }} />);
+  expect(html).toContain('aria-label="Commentary language"');
+  expect(html).toContain('value="en" selected=""');
+  expect(html).toContain("हिन्दी");
+  expect(html).toContain("Hinglish");
+});

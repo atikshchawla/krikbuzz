@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { mergeCommentary, type CommentaryLine } from "@/lib/live-feed";
+import type { BallEvent } from "@/lib/contracts";
+import { displayCommentary, type CommentaryLanguage } from "@/lib/commentary-display";
 import { useAuxiliary } from "./use-auxiliary";
 
 export function useCommentary(matchId: string, latest: number) {
@@ -37,11 +39,52 @@ export function useCommentary(matchId: string, latest: number) {
   return { lines, status };
 }
 
-export function DeliveryText({ outcome, line }: { outcome: string; line?: string }) {
+const preference = "krikbuzz.commentaryLanguage";
+
+let unsaved: CommentaryLanguage | undefined;
+
+function readLanguage(): CommentaryLanguage {
+  if (unsaved) return unsaved;
+  try {
+    const saved = localStorage.getItem(preference);
+    if (saved === "hi" || saved === "hi-Latn") return saved;
+  } catch { /* Storage may be blocked. */ }
+  return "en";
+}
+
+function subscribe(notify: () => void) {
+  window.addEventListener("storage", notify);
+  window.addEventListener(preference, notify);
+  return () => {
+    window.removeEventListener("storage", notify);
+    window.removeEventListener(preference, notify);
+  };
+}
+
+function choose(value: string) {
+  const next = value === "hi" || value === "hi-Latn" ? value : "en";
+  try {
+    localStorage.setItem(preference, next);
+    unsaved = undefined;
+  } catch {
+    unsaved = next;
+  }
+  window.dispatchEvent(new Event(preference));
+}
+
+export function useCommentaryLanguage() {
+  const language = useSyncExternalStore(subscribe, readLanguage, (): CommentaryLanguage => "en");
+  return { language, choose };
+}
+
+export function DeliveryText({ ball, language, line }: {
+  ball: Pick<BallEvent, "batRuns" | "extras" | "wicket">; language: CommentaryLanguage; line?: string;
+}) {
+  const { text, ai } = displayCommentary(ball, language, line);
   return (
-    <p className="mt-0.5 text-sm text-muted">
-      {line ?? outcome}
-      {line && <span className="ml-1.5 text-xs font-semibold text-field">AI</span>}
+    <p lang={language} className="mt-0.5 text-base leading-6 text-muted">
+      {text}
+      {ai && <span className="ml-1.5 text-xs font-semibold text-field">AI</span>}
     </p>
   );
 }
