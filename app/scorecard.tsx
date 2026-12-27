@@ -1,3 +1,4 @@
+import { PlayerOfMatch } from "./player-of-match";
 import { ScoreExport } from "./score-export";
 import { scoreImage } from "@/lib/score-image";
 import { MatchAnalytics } from "./match-analytics";
@@ -140,6 +141,7 @@ function InningsTables({ feed, innings }: { feed: Feed; innings: Innings }) {
 export function Scorecard({ feed }: { feed: Feed }) {
   return (
     <div className="space-y-3 sm:space-y-4">
+      <PlayerOfMatch feed={feed} />
       <ScoreExport key={feed.gameId} image={scoreImage(feed)} />
       <MatchAnalytics key={feed.gameId} feed={feed} />
       {feed.innings === 2 && <InningsTables feed={feed} innings={2} />}
