@@ -9,6 +9,17 @@ These are warm measurements. Free hosting can sleep after 15 idle minutes,
 pausing play. Allow about a minute to wake before the walkthrough.
 Continuous availability and cold-start time remain unverified.
 
+## Public spot check
+
+On 27 December 2026, the public demo at [c32f7f6](https://github.com/atikshchawla/krikbuzz/commit/c32f7f6)
+loaded in an incognito window. The standard [probe](../live-feed.md#delivery-probe)
+with `--50` split viewers 25 + 25 across the hubs. Six balls produced
+300 client deliveries. Clock-adjusted latency was **527.5 ms p50,
+538.5 ms p95 and 541.5 ms maximum** with a 119 ms calibration round trip.
+A separate five-ball replay took **477 ms**. Timing starts at the pre-write
+timestamp and ends at socket receipt. Clock asymmetry can affect the estimate.
+This short sample is separate from the older full-game evidence below.
+
 ## Three-minute walkthrough
 
 Prepare two windows and a disposable signed-in fan session. Keep one window
@@ -41,6 +52,8 @@ and [earlier regression checks](../live-evaluation.md#regression-evidence).
 | Bonuses | Up to 30 | Offline reload and recovery passed in Chrome. [Wicket push](../wicket-push.md) and [voice Ask](../ask.md#voice-questions) still need device checks. |
 
 ## Public delivery and replay
+
+Both historical runs below used `1edf7ee`.
 
 | Run | Clients by hub | Balls × clients | p50 | p95 | Maximum | Five-ball replay |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
