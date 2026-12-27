@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { BallEvent, PredictionTarget } from "../contracts";
 import { opening, reduceBall, type Outcome, type Position } from "../t20";
 import { acquireLease, commitDelivery } from "./db/delivery";
-import { seedMatch } from "./db/match";
+import { nextTeams, seedMatch } from "./db/match";
 
 function sample(): Outcome {
   const roll = Math.random();
@@ -26,7 +26,7 @@ export async function deliver(
 
   // The public snapshot holds the last score. Private state starts the next innings.
   const before = snapshot.seq === 0 || game.endedAt ? opening : game.state as Position;
-  const { ball, end, next } = reduceBall(game, before, outcome);
+  const { ball, end, next } = reduceBall(game.endedAt ? nextTeams(game) : game, before, outcome);
   const gameId = game.endedAt ? snapshot.predictionTarget!.gameId : game.id;
   let predictionTarget: PredictionTarget;
   if (end === "innings" || (ball.over === 20 && ball.innings === 1)) {

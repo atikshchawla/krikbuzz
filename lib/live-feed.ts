@@ -35,6 +35,7 @@ export function advanceFeed(feed: Feed, event: LiveEvent): Feed | null {
     matchId: event.matchId, gameId: event.gameId, innings: event.innings,
     battingTeam: swap ? feed.bowlingTeam : feed.battingTeam,
     bowlingTeam: swap ? feed.battingTeam : feed.bowlingTeam,
+    ...(feed.gameId !== event.gameId && event.teamChange),
     seq: event.seq, score: event.score, balls: [event, ...previous].slice(0, feedSize),
   };
 }

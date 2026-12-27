@@ -47,7 +47,7 @@ test("public matches and the guest home reflect the latest committed score witho
   const delivery = await deliver(db, "demo", "contract", { batRuns: 4 });
   expect(await matches()).toEqual({ matches: [{
     matchId: "demo", gameId: demo.gameId, innings: 1, seq: 1,
-    battingTeam: "Harbour Hawks", bowlingTeam: "Summit Foxes",
+    battingTeam: "Mumbai", bowlingTeam: "Chennai",
     score: { runs: 4, wickets: 0, legalBalls: 1, target: null },
     predictionTarget: { gameId: demo.gameId, innings: 1, over: 2 },
   }] });
@@ -55,7 +55,7 @@ test("public matches and the guest home reflect the latest committed score witho
   expect(response.status).toBe(200);
   const html = await response.text();
   expect(html).toContain('href="/login"');
-  expect(html).toContain("Harbour Hawks");
+  expect(html).toContain("Mumbai");
   expect(html).toContain("4/0");
   expect(html).toContain(delivery!.bowler + " to " + delivery!.striker);
   const scorecard = await (await fetch(url("/?panel=scorecard"))).text();

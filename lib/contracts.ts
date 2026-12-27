@@ -45,6 +45,7 @@ export type MatchSnapshot = {
 export type MatchesResponse = { matches: MatchSnapshot[] };
 
 export type BallEvent = {
+  teamChange?: Pick<MatchSnapshot, "battingTeam" | "bowlingTeam">;
   type: "ball";
   matchId: string;
   gameId: string;
