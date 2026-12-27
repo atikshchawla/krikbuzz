@@ -63,3 +63,11 @@ test("only a live cue adds a decorative boundary or wicket without splitting sco
     expect(html).toContain(">151/5</strong>");
   }
 });
+
+test("city and archived scoreboards identify simulated play and retain both crests", () => {
+  for (const teams of [feed, { ...feed, battingTeam: "Mumbai", bowlingTeam: "Chennai" }]) {
+    const html = renderToStaticMarkup(<Scoreboard feed={teams} status="Live" />);
+    expect(html).toContain("Simulated T20");
+    expect(html.match(/<svg/g)).toHaveLength(2);
+  }
+});
