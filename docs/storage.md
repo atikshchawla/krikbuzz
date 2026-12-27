@@ -1,5 +1,72 @@
 # Match storage
 
+## Measure storage and preview retention
+
+After client generation, use an explicitly exported server-side `DATABASE_URL`
+for the intended replica set. Start with read access including `dbStats` and
+`collStats`. The CLI emits one JSON object without connection details or
+record contents. Run the focused tests on their own disposable replica.
+
+```sh
+node scripts/local-replica.mjs --retention
+bun --no-env-file scripts/storage.ts
+bun --no-env-file scripts/storage.ts --batch=20
+```
+
+The report measures logical document bytes, allocated data bytes and index
+bytes before cleanup. For an allocation estimate add `allocatedDataBytes`
+and `indexBytes`. Logical size is a separate measure. Compare successive
+reports over a representative interval to measure actual net growth.
+`estimatedBallBytesPerDay` multiplies mean stored Ball document size by
+34,560 attempts for one match running continuously every 2.5 seconds. Zero
+on an empty collection means no sample. Scale by active time and match count.
+This excludes compression, indexes, other documents and replication.
+
+### Apply one batch
+
+Confirm the target, take a restorable backup and review a dry run first.
+Only grant delete access on Job and Session. For example, this command
+can delete up to 20 jobs **and** 20 sessions in one transaction.
+
+```sh
+bun --no-env-file scripts/storage.ts --batch=20 --apply
+```
+
+The default and maximum are 100 per collection, minimum 1. No loop or
+scheduler runs. Selected counts cover one batch. A fresh run reselects
+against current data. Preview again after each batch. Selection may scan
+many records, especially for expiry or missing outputs. Run off peak.
+On error or lost acknowledgement, check again before retrying. Reverting
+the CLI stops future use. Recover deleted rows only from a verified backup
+in isolation, reconciling current state before any selective restore.
+Never reactivate sessions or requeue work as a rollback.
+
+- MongoDB server time determines eligibility. Authentication rejects expired
+  sessions and no other model references them. Revocation alone never qualifies.
+- Only unleased jobs completed over 30 days ago qualify. Delivery inserts
+  the job and its source ball together. The unique match sequence and ball
+  ID prevent delivery replay from enqueueing the same work. Removing a job
+  frees its kind/source key, so recheck this policy before introducing
+  independent producers or backfills.
+- Each job needs its ball plus durable evidence of completion. Commentary
+  is unique per ball, summary per game and innings. Settlement requires a
+  complete over with a settlement timestamp. The worker checks that marker
+  before crediting points, even if a job is recreated. Unknown kinds, missing
+  outputs, pending retries and leased jobs stay. Push delivery deduplication
+  records and all other collections remain untouched.
+
+### Long-term capacity
+
+Replay balls, archived games, overs, commentary, summaries, predictions,
+standings, chat, accounts, push history, usage and indexes still grow.
+Pending jobs can accumulate indefinitely. Monitor queue health separately.
+Deletion may leave space available for reuse without shrinking files.
+Increase capacity or copy complete finished games and their dependencies
+to encrypted, access-controlled storage. Verify checksums, sequence continuity,
+restore and replay on an isolated replica. Keep originals until archive reads,
+history, replay, deduplication and recovery have been independently validated.
+This CLI performs no archival or history deletion.
+
 ## Local integration tests
 
 Use Node 22 and Bun 1.3.11 from the repository root.
