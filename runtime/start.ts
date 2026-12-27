@@ -41,7 +41,12 @@ export async function startRuntime({ port, host = "0.0.0.0", startSimulator }: {
   const boot = crypto.randomUUID();
   const hubs = startHubs(server);
   const detach = attachAuxiliary(hubs.publish);
-  next.on("message", (message: { channel?: string; event?: Parameters<typeof publishAuxiliary>[0] }) => {
+  next.on("message", (message: { channel?: string; id?: string; event?: Parameters<typeof publishAuxiliary>[0] }) => {
+    if (message?.channel === "resources" && typeof message.id === "string" && next.connected) {
+      // The child can exit between receiving the query and sending its reply.
+      next.send({ channel: "resources", id: message.id, snapshot: hubs.snapshot() }, () => {});
+      return;
+    }
     if (message?.channel === "auxiliary" && message.event &&
         ["commentary", "summary", "chat", "leaderboard"].includes(message.event.type)) {
       hubs.publish(message.event);

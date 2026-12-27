@@ -1,5 +1,16 @@
 import Redis from "ioredis";
 
+// Next can bundle the chat and admin routes separately in the same process.
+type ChatUsage = { since: string; evalAttempts: number; lastResult: "idle" | "allowed" | "limited" | "error" };
+const server = globalThis as typeof globalThis & { krikbuzzChatUsage?: ChatUsage };
+const usage: ChatUsage = server.krikbuzzChatUsage ??= {
+  since: new Date().toISOString(), evalAttempts: 0, lastResult: "idle",
+};
+
+export function chatUsage() {
+  return { scope: "next-process", ...usage };
+}
+
 // Redis supplies the clock and serializes the whole check across processes.
 // A distinct member per request keeps simultaneous submissions separate.
 const reserve = `
@@ -28,11 +39,18 @@ export function createChatLimiter(url: string) {
         // The request handles command errors. Do not log connection details.
         client.on("error", () => {});
       }
-      const delay = await client.eval(reserve, 1, "krikbuzz:chat:" + userId, crypto.randomUUID());
-      if (typeof delay !== "number" || !Number.isSafeInteger(delay) || delay < 0) {
-        throw new Error("Chat limit unavailable");
+      usage.evalAttempts++;
+      try {
+        const delay = await client.eval(reserve, 1, "krikbuzz:chat:" + userId, crypto.randomUUID());
+        if (typeof delay !== "number" || !Number.isSafeInteger(delay) || delay < 0) {
+          throw new Error("Chat limit unavailable");
+        }
+        usage.lastResult = delay ? "limited" : "allowed";
+        return delay;
+      } catch (error) {
+        usage.lastResult = "error";
+        throw error;
       }
-      return delay;
     },
     close() { client?.disconnect(); },
   };

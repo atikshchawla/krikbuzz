@@ -1,4 +1,43 @@
-# Day 4 resource measurements
+# Resource usage
+
+## GET /api/admin/resources
+
+Send the usual admin session cookie or bearer token. All responses use
+`Cache-Control: no-store`. Guests get 401, fans 403 and failed session
+verification 503. Only authenticated admins receive the 200 JSON snapshot.
+Individual sources can degrade independently. The endpoint performs one
+ledger query after authentication and requests a snapshot over private
+parent-child IPC. It never probes Redis or calls the AI provider.
+
+- `providerBilling` is always null. Provider charges, remaining free tier,
+  account-wide activity and actual token consumption are unavailable.
+- `ai` has `scope: "database"`, `utcDay` (YYYY-MM-DD), `status` and
+  `unit: "estimated-neurons"`. Each entry in `ai.purposes` has `requests`,
+  `reserved` and `cap`. The internal daily caps are commentary 1200, chat
+  2500, ask 2500 and summary 1800. Requests count accepted app reservations
+  across processes sharing this database, including subsequent failures.
+  Reserved units use the generator's conservative estimate. At midnight UTC
+  the query switches to the new day's keys. With status `available`, absent
+  rows count as zero. With `unavailable`, both counts are null and caps remain.
+- `redis.fanout` has `scope: "gateway-process"`. Its publisher status is
+  `disabled`, `disconnected`, `backoff` or `ready`. This describes the local
+  publisher, without checking subscribers or provider health. `publishAttempts`
+  counts PUBLISH calls including rejections. `pressureBatches` counts batches
+  sent directly over IPC when credits run out. `fallbackCopies` counts each
+  missing hub sent a fallback during outages, backoff or missed acknowledgements.
+  Standalone Next, IPC errors or no reply within 500 ms yield only scope and
+  `status: "unavailable"`. Treat missing counters as unknown.
+- `redis.chat` has `scope: "next-process"`. `evalAttempts` counts one EVAL
+  attempt per limiter call reaching Redis client evaluation, including failures
+  and rate limits. `lastResult` is `idle` until a completion, then `allowed`,
+  `limited` or `error`. It says nothing about current connectivity.
+
+Each observable Redis source reports `since` as an ISO timestamp for counter
+initialization. Counters reset on process restart and span UTC days. They
+exclude other instances, Lua subcommands, subscriptions and connection setup.
+Do not add fallback copies to command attempts or infer billing from these values.
+
+## Day 4 resource measurements
 
 Run `bun test ./tests/unit/resource-workers.test.ts ./tests/unit/resource-fanout.test.ts`
 after client generation. Counts below use Bun 1.3.11, simulated elapsed time
@@ -31,7 +70,7 @@ It measures routing and serial continuity, not socket latency, memory or
 ordering under network faults. IPC serialization and hub backpressure still
 cost local CPU and memory. Keep the real Redis outage and restart tests.
 
-## Capacity limits
+### Capacity limits
 
 At one publish per ball alone, continuous viewing previously projected to
 1,036,800 commands in 30 days. The new upper bound for one uninterrupted

@@ -33,8 +33,32 @@ test("one watched hour bounds publishes and both hubs still receive every batch"
     const expected = Array.from({ length: 2640 }, (_, i) => i + 1);
     for (const serials of received) expect(serials).toEqual(expected);
     expect(publishes).toBe(375);
+    expect(fanout.snapshot()).toMatchObject({
+      publishAttempts: 375, pressureBatches: 2265, fallbackCopies: 0, status: "ready",
+    });
     expect(fanout.fallbacks()).toBe(0);
   } finally {
     fanout.stop();
   }
+});
+
+test("rejected publish enters backoff and counts IPC copies separately", async () => {
+  const client = {
+    status: "ready",
+    async publish() { throw Object.assign(new Error("hidden"), { name: "ReplyError" }); },
+    disconnect() {},
+  } as unknown as Redis;
+  const fanout = createFanout(client);
+  fanout.attach(() => {});
+  fanout.attach(() => {});
+  for (const ballSeq of [1, 2]) {
+    fanout.publish({ type: "commentary", matchId: "hidden", ballSeq, text: "hidden" });
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+  expect(fanout.snapshot()).toMatchObject({
+    publishAttempts: 1, pressureBatches: 0, fallbackCopies: 4, status: "backoff",
+  });
+  expect(JSON.stringify(fanout.snapshot())).not.toContain("hidden");
+  fanout.stop();
 });

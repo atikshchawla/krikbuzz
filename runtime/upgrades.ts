@@ -107,6 +107,7 @@ export function startHubs(server: Server) {
     exited: Promise.all(slots.map(slot => slot.exited)),
     channel: fanout.channel,
     fallbacks: fanout.fallbacks,
+    snapshot: fanout.snapshot,
     receipts: () => slots.map(slot => slot.receipts),
     pids: () => slots.map(slot => slot.current?.pid),
     publish(event: LiveEvent) {

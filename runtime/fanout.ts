@@ -60,6 +60,9 @@ export function createFanout(client = connect(), clock = () => performance.now()
   let retryAt = 0;
   let serial = 0;
   let fallbacks = 0;
+  const since = new Date().toISOString();
+  let publishAttempts = 0;
+  let pressureBatches = 0;
   let events: LiveEvent[] = [];
 
   function flush() {
@@ -74,6 +77,7 @@ export function createFanout(client = connect(), clock = () => performance.now()
     lastRefill += earned * refillMs;
     credits = Math.min(capacity, credits + earned);
     if (!credits) {
+      pressureBatches++;
       for (const send of subscribers) send(batch);
       return;
     }
@@ -90,6 +94,7 @@ export function createFanout(client = connect(), clock = () => performance.now()
     credits--;
     pending.set(serial, missing);
     setTimeout(fallback, 150).unref();
+    publishAttempts++;
     void client.publish(channel, JSON.stringify(batch)).catch((error) => {
       // A server rejection (quota or ACL) can persist on a healthy TCP socket.
       if (error.name === "ReplyError") retryAt = Date.now() + rejectionBackoffMs;
@@ -100,6 +105,11 @@ export function createFanout(client = connect(), clock = () => performance.now()
   return {
     channel,
     fallbacks: () => fallbacks,
+    snapshot() {
+      const status = !client ? "disabled" : client.status !== "ready" ? "disconnected"
+        : Date.now() < retryAt ? "backoff" : "ready";
+      return { since, status, publishAttempts, pressureBatches, fallbackCopies: fallbacks };
+    },
     get serial() { return serial; },
     attach(send: (batch: Batch) => void) {
       subscribers.add(send);
