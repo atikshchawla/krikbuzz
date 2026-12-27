@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/server/read-json";
 import { hash } from "@node-rs/argon2";
 import { Prisma } from "@prisma/client";
 import { authError, checkCredentialsRequest, newSession, publicUser, signedIn } from "@/lib/server/auth";
@@ -7,7 +8,9 @@ import { getDb } from "@/lib/server/db/client";
 export async function POST(request: Request) {
   const invalid = checkCredentialsRequest(request);
   if (invalid) return invalid;
-  const input = parseSignup(await request.json().catch(() => null));
+  const body = await readJson(request);
+  if (body instanceof Response) return body;
+  const input = parseSignup(body.value);
   if (!input) return authError(400, "Check your name, email and password.");
   try {
     const session = newSession();

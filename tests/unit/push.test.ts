@@ -36,15 +36,15 @@ test("requires paired VAPID keys and the public HTTPS origin", () => {
 
 
 test("writes require a matching origin and a bounded JSON subscription", async () => {
-  for (const method of [PUT, DELETE]) {
+  for (const [method, handle] of Object.entries({ PUT, DELETE })) {
     for (const [origin, body, status] of [
       ["", "{}", 403], ["https://other.test", "{}", 403],
-      ["https://match.test", "{", 400], ["https://match.test", " ".repeat(4097), 400],
+      ["https://match.test", "{", 400], ["https://match.test", " ".repeat(4097), 413],
     ] as const) {
       const request = new Request("https://match.test/api/push", {
-        method: "PUT", headers: { origin, "content-type": "application/json" }, body,
+        method, headers: { origin, "content-type": "application/json" }, body,
       });
-      expect((await method(request)).status).toBe(status);
+      expect((await handle(request)).status).toBe(status);
     }
   }
 });

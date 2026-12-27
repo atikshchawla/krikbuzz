@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/server/read-json";
 import { requireUser } from "@/lib/server/auth";
 import { generateText } from "@/lib/server/ai";
 import { publishAuxiliary } from "@/lib/server/auxiliary";
@@ -26,25 +27,6 @@ export async function GET(_request: Request, context: Context) {
   }
 }
 
-async function readText(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) return;
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let size = 0;
-  let json = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > 8192) {
-      await reader.cancel();
-      return;
-    }
-    json += decoder.decode(value, { stream: true });
-  }
-  return JSON.parse(json + decoder.decode())?.text;
-}
-
 export async function POST(request: Request, context: Context) {
   const user = await requireUser(request);
   if (user instanceof Response) return user;
@@ -58,7 +40,10 @@ export async function POST(request: Request, context: Context) {
     if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
       return failure(415, "Expected JSON.");
     }
-    const input = await readText(request).catch(() => undefined);
+    const body = await readJson(request);
+    if (body instanceof Response) return body;
+    const { value } = body;
+    const input = value && typeof value === "object" && "text" in value ? value.text : undefined;
     const result = await submitChat(getDb(), id, user, input, {
       generate: generateText, publish: publishAuxiliary,
     });

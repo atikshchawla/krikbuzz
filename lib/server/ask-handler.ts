@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { askMatch, type FollowStat, type Generate } from "./ask";
 import { requireUser } from "./auth";
 import { getDb } from "./db/client";
+import { readJson } from "./read-json";
 import { readMatchFeed } from "./db/match-feed";
 
 export async function handleAsk(request: Request, matchId: string, generate: Generate) {
@@ -9,8 +10,11 @@ export async function handleAsk(request: Request, matchId: string, generate: Gen
   if (user instanceof Response) return user;
 
   const headers = new Headers({ "Cache-Control": "no-store" });
-  const body = await request.json().catch(() => null);
-  if (typeof body?.question !== "string" || !body.question.trim() || body.question.length > 280) {
+  const input = await readJson(request);
+  if (input instanceof Response) return input;
+  const body = input.value;
+  if (!body || typeof body !== "object" || !("question" in body) ||
+      typeof body.question !== "string" || !body.question.trim() || body.question.length > 280) {
     return Response.json({ error: "Enter a question of up to 280 characters." }, { status: 400, headers });
   }
   try {
