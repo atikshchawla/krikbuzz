@@ -17,10 +17,10 @@ export function createSpeechCue() {
 const subscribe = () => () => {};
 const supported = () => !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function";
 
-function stop(active: { current: SpeechSynthesisUtterance | null }) {
-  if (!active.current) return;
-  active.current = null;
-  window.speechSynthesis.cancel();
+function stop(active: { current: symbol | null }, next: symbol | null = null) {
+  const previous = active.current;
+  active.current = next;
+  if (previous) window.speechSynthesis.cancel();
 }
 
 export function CommentarySpeech({ ball, language, line }: {
@@ -29,7 +29,7 @@ export function CommentarySpeech({ ball, language, line }: {
   const available = useSyncExternalStore(subscribe, supported, () => false);
   const [enabled, setEnabled] = useState(false);
   const [cue] = useState(createSpeechCue);
-  const active = useRef<SpeechSynthesisUtterance | null>(null);
+  const active = useRef<symbol | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -47,24 +47,24 @@ export function CommentarySpeech({ ball, language, line }: {
     if (!ball) return;
     const message = cue(ball, enabled && available && !document.hidden, language, line);
     if (!message) return;
+    const attempt = Symbol();
+    function fail() {
+      if (active.current !== attempt) return;
+      active.current = null;
+      setEnabled(false);
+    }
     try {
-      stop(active);
+      stop(active, attempt);
       const utterance = new SpeechSynthesisUtterance(message.text);
       // Let the browser choose a compatible voice, including while voices load.
       utterance.lang = message.lang;
       utterance.onend = () => {
-        if (active.current === utterance) active.current = null;
+        if (active.current === attempt) active.current = null;
       };
-      utterance.onerror = () => {
-        if (active.current !== utterance) return;
-        active.current = null;
-        setEnabled(false);
-      };
-      active.current = utterance;
+      utterance.onerror = fail;
       window.speechSynthesis.speak(utterance);
     } catch {
-      active.current = null;
-      setEnabled(false);
+      queueMicrotask(fail);
     }
   }, [available, ball, cue, enabled, language, line]);
 
