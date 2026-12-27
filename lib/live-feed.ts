@@ -1,3 +1,4 @@
+import { fixtures } from "./demo-teams";
 import type { BallEvent, LiveEvent, MatchSnapshot } from "./contracts";
 import { recordBall, type Scorecard } from "./scorecard";
 
@@ -29,9 +30,11 @@ export function advanceFeed(feed: Feed, event: LiveEvent): Feed | null {
   const swap = event.innings !== feed.innings;
   const previous = swap || feed.gameId !== event.gameId ? [] : feed.balls;
   const scorecard = feed.gameId === event.gameId ? structuredClone(feed.scorecard) : {};
+  const change = feed.gameId !== event.gameId && event.teamChange;
+  const fixture = change && fixtures.find(([a, b]) => a.name === change.battingTeam && b.name === change.bowlingTeam);
   recordBall(scorecard, event);
   return {
-    scorecard, lineups: feed.lineups,
+    scorecard, lineups: fixture ? { 1: fixture[0].players, 2: fixture[1].players } : feed.lineups,
     matchId: event.matchId, gameId: event.gameId, innings: event.innings,
     battingTeam: swap ? feed.bowlingTeam : feed.battingTeam,
     bowlingTeam: swap ? feed.battingTeam : feed.bowlingTeam,

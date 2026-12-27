@@ -36,6 +36,9 @@ test("only after rollover can guests read both innings and over totals", async (
   expect(await readArchivedGame(db, matchId, game.id)).toBeNull();
   await deliver(db, matchId, "writer", {});
   await seedMatch(db, "unrelated");
+  expect((await readHistory(db, matchId)).games[0].score).toMatchObject({
+    target: 1, runs: 4, wickets: 0,
+  });
   expect(await readArchivedGame(db, "unrelated", game.id)).toBeNull();
   expect(await readArchivedGame(db, matchId, crypto.randomUUID())).toBeNull();
   const archive = await readArchivedGame(db, matchId, game.id);

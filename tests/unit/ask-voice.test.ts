@@ -61,3 +61,19 @@ test("A rejected start cannot deliver a queued transcript", () => {
   mic.onend?.();
   expect(outcomes).toEqual([]);
 });
+
+test("desktop recognition network errors explain how to retry", () => {
+  const mic = new Recognition();
+  const outcomes: unknown[] = [];
+  startVoice(() => mic, outcome => outcomes.push(outcome));
+  mic.onerror?.({ error: "network" });
+  expect(JSON.stringify(outcomes)).toContain("Record");
+});
+
+test("an unavailable device gives a microphone hint", () => {
+  const mic = new Recognition();
+  const outcomes: unknown[] = [];
+  startVoice(() => mic, outcome => outcomes.push(outcome));
+  mic.onerror?.({ error: "audio-capture" });
+  expect(JSON.stringify(outcomes)).toContain("default microphone");
+});

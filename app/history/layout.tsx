@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ThemeControl } from "../theme-control";
 
 export const metadata = { title: "Match history · Krikbuzz" };
@@ -8,9 +7,10 @@ export default function HistoryLayout({ children }: LayoutProps<"/history">) {
     <div className="min-h-svh bg-canvas text-ink">
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link href="/" prefetch={false} className="py-3 font-bold text-club hover:underline">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Full navigation restores the live socket. */}
+          <a href="/" className="py-3 font-bold text-club hover:underline">
             ← Back to live
-          </Link>
+          </a>
           <ThemeControl />
         </div>
       </header>

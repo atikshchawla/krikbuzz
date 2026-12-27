@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { startVoice, voiceConstructor, voiceError } from "./ask-voice";
+import { canRecord, recordQuestion, startVoice, voiceConstructor, voiceError } from "./ask-voice";
 import type { AskResponse } from "@/lib/contracts";
 import { followUps, suggestions } from "@/lib/ask-suggestions";
 import type { PanelProps } from "./match-centre";
@@ -29,6 +29,7 @@ function QuestionForm({ matchId, examples, recorded }: { matchId: string; exampl
   const [result, setResult] = useState<AskResponse>();
   const [error, setError] = useState("");
   const Recognition = useSyncExternalStore(subscribe, voiceConstructor, serverVoice);
+  const recordingAvailable = useSyncExternalStore(subscribe, canRecord, () => false);
   const session = useRef<ReturnType<typeof startVoice> | null>(null);
   const [phase, setPhase] = useState<"idle" | "listening" | "stopping">("idle");
   const [notice, setNotice] = useState("");
@@ -51,8 +52,8 @@ function QuestionForm({ matchId, examples, recorded }: { matchId: string; exampl
     setError("");
   }
 
-  function listen() {
-    if (!Recognition || pending) return;
+  function listen(record = false) {
+    if (pending) return;
     try {
       if (busy) {
         setPhase("stopping");
@@ -60,6 +61,24 @@ function QuestionForm({ matchId, examples, recorded }: { matchId: string; exampl
         session.current?.stop();
         return;
       }
+      if (record) {
+        setPhase("listening");
+        setNotice("Speak now, then stop to transcribe. Recording stops after 12 seconds.");
+        session.current = recordQuestion(outcome => {
+          session.current = null;
+          setPhase("idle");
+          if ("error" in outcome) {
+            setNotice(outcome.error);
+            setLogin(outcome.error.startsWith("Sign in"));
+            return;
+          }
+          edit(outcome.text);
+          setNotice("Review your question, then select Ask.");
+          input.current?.focus();
+        }, () => { setPhase("stopping"); setNotice("Transcribing…"); });
+        return;
+      }
+      if (!Recognition) return;
       setPhase("listening");
       setNotice("Listening… Speak your question in English.");
       session.current = startVoice(() => new Recognition(), outcome => {
@@ -127,9 +146,9 @@ function QuestionForm({ matchId, examples, recorded }: { matchId: string; exampl
         ))}
       </div>
       <form onSubmit={submit}>
-        {Recognition && (
+        {(Recognition || recordingAvailable) && (
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={listen} disabled={pending || phase === "stopping"}
+            {(Recognition || busy) && <button type="button" onClick={() => listen()} disabled={pending || phase === "stopping"}
               aria-describedby="voice-status"
               className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-club px-3 text-sm font-bold text-club hover:bg-mint focus-visible:outline-2 disabled:opacity-60">
               <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -137,15 +156,21 @@ function QuestionForm({ matchId, examples, recorded }: { matchId: string; exampl
                 <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
               </svg>
               {busy ? "Stop listening" : "Use voice"}
-            </button>
+            </button>}
+            {recordingAvailable && !busy && <button type="button" disabled={pending} onClick={() => listen(true)}
+              aria-describedby="voice-status" className="min-h-11 cursor-pointer rounded-lg border border-line px-3 text-sm font-bold text-club hover:bg-mint">
+              Record
+            </button>}
             {busy && <button type="button" onClick={() => { cancel(); input.current?.focus(); }}
               className="min-h-11 cursor-pointer px-3 text-sm font-bold text-club underline focus-visible:outline-2">Cancel</button>}
           </div>
         )}
         <p id="voice-status" role="status" className="mt-2 mb-4 text-sm text-muted empty:hidden">
-          {Recognition === null ? "" : Recognition
-            ? notice || "Voice replaces your draft. Your browser may send audio to its speech service."
-            : "Voice input is unavailable in this browser. Type your question below."}
+          {notice || (Recognition === null ? "" : <>
+            {Recognition && "Use voice may send audio to your browser’s speech service. "}
+            {recordingAvailable ? "Record sends up to 12 seconds to Cloudflare for transcription when stopped. Sign in first."
+              : !Recognition && "Voice input is unavailable in this browser. Type your question below."}
+          </>)}
         </p>
         <label htmlFor="ask-question" className="text-sm font-bold">Your question</label>
         <div className="mt-2 flex gap-2">

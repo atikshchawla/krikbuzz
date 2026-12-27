@@ -61,9 +61,13 @@ test("the legacy demo switches only on rollover, including replay and the offlin
   for (let i = 0; i < 10; i++) await play({ dismissal: "bowled" });
   await play({ batRuns: 4 });
   expect((await readMatch(db, "demo")).game.result).toBe("Chennai won");
-  await play();
+  const before = await readMatchFeed(db, "demo");
+  const changed = (await play())!;
+  const updated = await readMatchFeed(db, "demo");
+  expect(advanceFeed(before, changed)).toEqual(updated);
+  expect(updated.lineups[1][0]).toBe("Arjun Bhat");
   expect((await readMatch(db, "demo")).snapshot).toMatchObject({
-    seq: 24, battingTeam: "Mumbai", bowlingTeam: "Chennai",
+    seq: 24, battingTeam: "Bengaluru", bowlingTeam: "Kolkata",
   });
 });
 
