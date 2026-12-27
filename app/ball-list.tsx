@@ -5,6 +5,7 @@ import { filterDeliveries, filters, selectOver, type Filter } from "@/lib/commen
 import type { CommentaryLanguage } from "@/lib/commentary-display";
 import { DeliveryText, useCommentary, useCommentaryLanguage } from "./commentary";
 import { Marker } from "./delivery";
+import { CommentarySpeech } from "./commentary-speech";
 import styles from "./delivery.module.css";
 
 type Props = {
@@ -32,7 +33,9 @@ export function BallList({ feed, cue }: Props) {
       <div className="border-b border-line px-3 pt-3 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-1">
           <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">Ball by ball</h2>
-          <div className="flex grow items-center justify-between gap-2 sm:grow-0">
+          <CommentarySpeech ball={balls[0]?.seq === cue ? balls[0] : undefined}
+            language={language} line={cue === undefined ? undefined : lines[cue]} />
+          <div className="flex grow flex-wrap items-center justify-between gap-2 sm:grow-0">
             <select aria-label="Commentary language" value={language}
               onChange={(event) => choose(event.target.value)}
               className="min-h-10 rounded-lg border border-edge bg-surface px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">
