@@ -55,8 +55,14 @@ recognition discards the voice session. Leaving Ask or changing games
 also cancels listening. If the browser lacks speech recognition, denies
 permission or hears nothing, use the same text field and examples.
 
-Krikbuzz never records or stores audio. The browser may send audio to
-its speech service. Only a manually submitted question reaches the Ask API.
+**Use voice** uses the browser’s speech service. If it is unavailable,
+sign in and choose **Record** on browsers supporting MediaRecorder and
+Web Audio. Allow microphone access, speak, then stop. After 12 seconds
+recording stops automatically. Cancel before stopping to discard the clip.
+The browser sends mono 16 kHz PCM to the authenticated /api/voice route,
+which forwards the clip to Cloudflare Workers AI Whisper for transcription.
+Krikbuzz does not persist the audio. The shared limit is 100 clips per UTC day.
+Only a manually submitted question reaches the Ask API.
 
 The [listening](images/voice-listening.png) and [review](images/voice-review.png)
 screenshots use an isolated Ask panel with simulated recognition. To check

@@ -42,7 +42,7 @@ distinguish local fixtures, public observations and outstanding checks.
 | M7 Ask | [Scorecard questions](docs/ask.md) with source sequence | Limited English statistics, no forecasts. |
 | G1 Fanout | [Redis and two hubs](docs/free-cloud-runtime.md#redis-fanout) | Local IPC fallback can mask Redis failure. |
 | G2 Summaries | [Three highlights per innings](docs/innings-summaries.md) | Requires a completed innings and available AI worker. |
-| Bonus | [Offline card](docs/offline-scorecard.md), [wicket push](docs/wicket-push.md), [voice Ask](docs/ask.md#voice-questions) | Chrome offline recovery checked. Physical phone installation, background delivery, opt-out and real transcription still need verification. |
+| Bonus | [Offline card](docs/offline-scorecard.md), [wicket push](docs/wicket-push.md), [voice Ask](docs/ask.md#voice-questions) | Phone voice input confirmed by the project owner. Desktop users can also sign in and select Record for Cloudflare Whisper transcription. |
 
 ## Start without credentials
 
