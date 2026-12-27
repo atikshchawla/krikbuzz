@@ -46,6 +46,7 @@ try {
       "--target=node", "--packages=external", "--outdir=build/live", "--entry-naming=[name].mjs");
     await runCommand(url, process.execPath, "build/live/live.mjs", ...(stress ? ["--stress"] : []));
   } else if (process.argv.includes("--retention")) await run("test", "./tests/storage");
+  else if (process.argv.includes("--archive")) await run("test", "./tests/archive", "./tests/integration/indexes.test.ts");
   else if (process.argv.includes("--latency")) await testLatency(url);
   else await run("test", "./tests/integration");
 } finally {

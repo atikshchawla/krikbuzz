@@ -1,5 +1,6 @@
 import type { Game, Prisma, PrismaClient } from "@prisma/client";
 import type { BallEvent, Innings, MatchSnapshot } from "@/lib/contracts";
+import { archivedBalls } from "./archive";
 
 const home = {
   name: "Mumbai",
@@ -74,16 +75,37 @@ export async function readBalls(
 ): Promise<BallEvent[]> {
   const events: BallEvent[] = [];
   let cursor = since;
+  let retried = false;
   while (cursor < through) {
     const page = await db.ball.findMany({
-      where: { matchId, seq: { gt: cursor, lte: through } },
+      where: { matchId, seq: { gt: cursor, lte: Math.min(through, cursor + 256) } },
       orderBy: { seq: "asc" },
       take: 256,
       omit: { id: true },
     });
-    if (!page.length) throw new Error("Missing delivery in replay");
+    // Only seek an archive on a gap. A normal live page costs one query.
+    if (page[0]?.seq !== cursor + 1) {
+      const row = await db.gameArchive.findFirst({
+        where: { matchId, firstSeq: { lte: cursor + 1 } }, orderBy: { firstSeq: "desc" },
+      });
+      if (!row || row.lastSeq <= cursor) {
+        // A restore may have committed between the two reads.
+        if (retried) throw new Error("Missing delivery in replay");
+        retried = true;
+        continue;
+      }
+      for (const ball of await archivedBalls(row)) {
+        if (ball.seq > cursor && ball.seq <= through) {
+          events.push(ball);
+          cursor = ball.seq;
+        }
+      }
+      retried = false;
+      continue;
+    }
+    retried = false;
     for (const { teamChange, ...ball } of page) {
-      if (ball.seq !== cursor + 1) throw new Error("Missing delivery in replay");
+      if (ball.seq !== cursor + 1) break;
       events.push({
         ...ball,
         ...(teamChange && { teamChange }),

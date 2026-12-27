@@ -55,17 +55,65 @@ Never reactivate sessions or requeue work as a rollback.
   outputs, pending retries and leased jobs stay. Push delivery deduplication
   records and all other collections remain untouched.
 
-### Long-term capacity
+## Lossless demo archive
 
-Replay balls, archived games, overs, commentary, summaries, predictions,
-standings, chat, accounts, push history, usage and indexes still grow.
-Pending jobs can accumulate indefinitely. Monitor queue health separately.
-Deletion may leave space available for reuse without shrinking files.
-Increase capacity or copy complete finished games and their dependencies
-to encrypted, access-controlled storage. Verify checksums, sequence continuity,
-restore and replay on an isolated replica. Keep originals until archive reads,
-history, replay, deduplication and recovery have been independently validated.
-This CLI performs no archival or history deletion.
+The separate archive worker is off by default. It uses the same MongoDB replica
+set, with no additional service, TTL or history cutoff. Keep archive readers
+deployed through January 31 and beyond while any GameArchive exists.
+The retention CLI above is independent. Do not prune completed demo jobs
+if you want them preserved in archives. Already pruned records cannot be rebuilt.
+
+1. Back up and rehearse restore on an isolated replica. Run
+   `node scripts/local-replica.mjs --archive` for the local regression fixture.
+   Review schema changes before provisioning GameArchive (game ID as _id,
+   unique matchId + firstSeq) and Job.sourceId (nonunique string index).
+   Regenerate Prisma and deploy archive-aware HTTP and gateway readers
+   everywhere with the worker disabled. Confirm no older readers remain.
+2. Export the intended server DATABASE_URL explicitly. Use a completed demo
+   game ID from history. The first command previews one game without writes.
+   The second applies it after rechecking eligibility. Compare replay across
+   both boundaries, the over response and scorecard with the baseline.
+
+   ```sh
+   bun --no-env-file scripts/archive.ts GAME_ID
+   bun --no-env-file scripts/archive.ts GAME_ID --apply
+   ```
+
+3. Set `ARCHIVE_ENABLED=true` on one gateway and restart. The worker seeks
+   the oldest raw demo ball, tries one game at a time with 30 seconds between
+   attempts and rests five minutes at the protected tail. Shutdown waits for
+   in-flight work. It keeps the current game and four recent completed games
+   raw. Pending or leased jobs defer that game until another sweep. Monitor
+   deferred games, especially if commentary or summary workers are disabled.
+   Delivery and job creation must stay atomic. Do not run independent backfills
+   against archived games or recreate their job keys.
+
+Version 1 stores gzip-compressed Mongo Extended JSON as binary, including
+original Ball, Commentary and finished Job documents. One transaction verifies
+the decoded records, SHA-256 digest, game and contiguous sequence before
+deleting exactly the captured IDs. Other collections remain intact. Limits
+are 1,024 balls, 4,096 jobs and 4 MiB uncompressed per game. Investigate any
+errors or oversized games before retrying. Preview bytes measure serialized
+input and gzip output. They cannot predict billed space. Track actual allocation,
+index growth and remaining capacity daily through January 31. Archives and
+other collections still grow, and freed space may only be reused internally.
+
+### Rollback
+
+Unset ARCHIVE_ENABLED on all gateways, restart and let in-flight work finish.
+Keep archive readers running. Ensure sufficient space for raw data and indexes.
+For each GameArchive _id run the following with the worker stopped.
+
+```sh
+bun --no-env-file scripts/archive.ts GAME_ID --restore
+```
+
+Restore validates the payload, reinserts originals and checks the readback
+before removing the archive in one transaction. A conflict aborts the restore.
+After an ambiguous acknowledgement check archive presence and replay before
+retrying. On corruption, recover from the verified backup in isolation.
+Verify replay and history and confirm GameArchive is empty before downgrading
+readers. Leave indexes in place during rollback.
 
 ## Local integration tests
 
@@ -193,8 +241,9 @@ here. The target is under 700 ms and the public gate remains under 1 s.
   needs no readback.
 - Capture the snapshot sequence as the high-water mark. Call
   `readBalls(db, matchId, since, through)` for ascending public events in
-  `(since, through]`. Zero includes the first ball. The reader fetches pages
-  of 256 and fails on a gap. It returns the full requested range in memory.
+  `(since, through]`. Zero includes the first ball. The reader fetches raw pages of up to 256,
+  seeks one compressed game at a time on gaps and fails on missing sequences.
+  It still returns the requested range in memory. Prefer recent cursors for HTTP.
 
 ## Atlas verification and setup
 
