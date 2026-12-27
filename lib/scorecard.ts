@@ -29,7 +29,13 @@ export type Partnership = {
   endedByWicket: boolean;
 };
 
+type Moment = Pick<BallEvent, "innings" | "over" | "attempt" | "striker" | "bowler" | "score"> & {
+  label: string;
+  outcome: string;
+};
+
 export type InningsCard = {
+  moments?: Moment[];
   fallOfWickets: (Pick<Score, "runs" | "wickets" | "legalBalls"> & { player: string })[];
   partnership: Partnership | null;
   score: Score;
@@ -41,6 +47,31 @@ export type InningsCard = {
 };
 
 export type Scorecard = Partial<Record<Innings, InningsCard>>;
+
+function recordMoment(line: InningsCard, ball: BallEvent) {
+  const { innings, over, attempt, striker, wicket, batRuns, score } = ball;
+  const { wides, noBalls, byes, legByes } = ball.extras;
+  const labels = [];
+  if (over === 1 && attempt === 1) labels.push(innings === 1 ? "Opening ball" : "Chase begins");
+  if (wicket) labels.push("Wicket");
+  if (batRuns === 4 || batRuns === 6) labels.push(batRuns === 4 ? "Four" : "Six");
+  const milestone = Math.floor(score.runs / 50) * 50;
+  if (line.score.runs < milestone) labels.push("Team " + milestone);
+  if (score.target !== null && score.runs >= score.target) labels.push("Target reached");
+  else if (score.legalBalls === 120 || score.wickets === 10) {
+    labels.push(innings === 1 ? "Innings break" : "Chase ends");
+  }
+  if (labels.length) {
+    const outcome = [
+      wicket && (wicket.player + " " + wicket.kind),
+      batRuns && (batRuns + (batRuns === 1 ? " run" : " runs")),
+      wides && (wides + " wd"), noBalls && (noBalls + " nb"),
+      byes && (byes + " b"), legByes && (legByes + " lb"),
+    ].filter(Boolean).join(" · ") || "Dot ball";
+    (line.moments ??= []).push({ innings, over, attempt, striker, bowler: ball.bowler, score,
+      label: labels.join(" · "), outcome });
+  }
+}
 
 function recordPartnership(line: InningsCard, ball: BallEvent) {
   const { striker, nonStriker, batRuns, extras, wicket } = ball;
@@ -74,6 +105,7 @@ export function recordBall(card: Scorecard, ball: BallEvent) {
     score, overs: [], overConceded: 0, batters: [], bowlers: [], partnership: null, fallOfWickets: [],
     extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
   };
+  recordMoment(line, ball);
   line.score = score;
   if (wicket && line.fallOfWickets.length < 10) {
     const { runs, wickets, legalBalls } = score;

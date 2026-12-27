@@ -59,3 +59,33 @@ test("the comparison labels the partial chase and exposes both scores and rates"
     expect(panel).toContain(value);
   }
 });
+
+test("the timeline keeps early boundaries and wickets when the archive has no recent balls", () => {
+  const history = play([{ wides: 1 }, { noBalls: 1, batRuns: 4 }, {}, { dismissal: "caught" },
+    ...Array(118).fill({}), { batRuns: 6 }]);
+  const feed = advanceFeed(replay(history.slice(0, -1)), history.at(-1)!)!;
+  const html = renderToStaticMarkup(<Scorecard feed={{ ...feed, balls: [] }} />);
+  const timeline = html.split("Match timeline")[1]?.split("</details>")[0] ?? "";
+  for (const value of ["Four", "Wicket", "Chase begins", "Six", "Target 7",
+    "Summit Foxes", "6/0", "Over 1", "Attempt 1", "Ari 6 to Rai 0"]) {
+    expect(timeline).toContain(value);
+  }
+});
+
+test("crossing fifty on a no-ball records one moment with the actual attempt and legal count", () => {
+  const feed = replay(play([...Array(8).fill({ batRuns: 6 }), { noBalls: 1, batRuns: 4 }]));
+  const html = renderToStaticMarkup(<Scorecard feed={feed} />);
+  const timeline = html.split("Match timeline")[1].split("</details>")[0];
+  for (const value of ["Team 50", "53/0", "1.2 ov", "Over 2 · Attempt 3", "4 runs · 1 nb", "9 of 9"]) {
+    expect(timeline).toContain(value);
+  }
+});
+
+test("the last ball marks the innings break and a winning wide closes the chase", () => {
+  const history = play([...Array(120).fill({}), { wides: 1 }]);
+  const chase = advanceFeed(replay(history.slice(0, -1)), history.at(-1)!)!;
+  const timeline = renderToStaticMarkup(<Scorecard feed={chase} />).split("Match timeline")[1].split("</details>")[0];
+  for (const value of ["Innings break", "Target reached", "1 wd", "0.0 ov", "3 of 3"]) {
+    expect(timeline).toContain(value);
+  }
+});
