@@ -161,6 +161,7 @@ model Job {
   completedAt DateTime?
 
   @@unique([kind, sourceId])
+  @@index([sourceId])
   @@index([kind, completedAt, retryAt])
 }
 
@@ -277,4 +278,16 @@ model CommentaryTemplate {
   id      String   @id @map("_id")
   text    String?
   retryAt DateTime
+}
+
+model GameArchive {
+  gameId   String @id @map("_id")
+  matchId  String
+  firstSeq Int
+  lastSeq  Int
+  version  Int
+  digest   String
+  payload  Bytes
+
+  @@unique([matchId, firstSeq])
 }

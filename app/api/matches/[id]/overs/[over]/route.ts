@@ -1,4 +1,4 @@
-import type { BallsResponse } from "@/lib/contracts";
+import { archivedBalls } from "@/lib/server/db/archive";
 import { getDb } from "@/lib/server/db/client";
 
 export async function GET(request: Request, context: RouteContext<"/api/matches/[id]/overs/[over]">) {
@@ -11,11 +11,22 @@ export async function GET(request: Request, context: RouteContext<"/api/matches/
     return Response.json({ error: "Invalid over selection" }, { status: 400, headers });
   }
   try {
-    const rows = await getDb().ball.findMany({
+    const db = getDb();
+    const read = () => db.ball.findMany({
       where: { matchId: id, gameId, innings: Number(innings), over: Number(over) },
       orderBy: { seq: "desc" }, omit: { id: true },
     });
-    const balls: BallsResponse["balls"] = rows.map(({ teamChange, ...row }) => ({
+    let rows = await read();
+    if (!rows.length) {
+      const archive = await db.gameArchive.findUnique({ where: { gameId, matchId: id } });
+      if (archive) {
+        const balls = (await archivedBalls(archive)).filter(ball =>
+          ball.innings === Number(innings) && ball.over === Number(over)).reverse();
+        return Response.json({ balls }, { headers });
+      }
+      rows = await read(); // Restore may have committed after the first read.
+    }
+    const balls = rows.map(({ teamChange, ...row }) => ({
       ...(teamChange && { teamChange }),
       ...row, type: "ball", innings: innings === "1" ? 1 : 2, timestamp: row.timestamp.toISOString(),
     }));

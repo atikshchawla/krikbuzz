@@ -1,3 +1,4 @@
+import { startArchive } from "../lib/server/archive-worker";
 import { notifyWicket } from "../lib/server/wicket-delivery";
 import { readConfig } from "../lib/server/config";
 import { getDb } from "../lib/server/db/client";
@@ -29,12 +30,13 @@ const runtime = await startRuntime({
     return async () => { await Promise.all([stop(), stopCommentary?.(), stopSummaries?.()]); };
   } : undefined,
 });
+const stopArchive = DATABASE_URL && process.env.ARCHIVE_ENABLED === "true" ? startArchive(getDb()) : undefined;
 const stopSettlement = DATABASE_URL ? startRankedSettlement(getDb(), publishAuxiliary, hints) : undefined;
 console.log(JSON.stringify({ port: runtime.port, gatewayRss: process.memoryUsage.rss() }));
 
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {
-    void Promise.all([runtime.stop(), stopSettlement?.()]).catch(() => {
+    void Promise.all([runtime.stop(), stopSettlement?.(), stopArchive?.()]).catch(() => {
       console.error("Runtime shutdown failed");
       process.exitCode = 1;
     });

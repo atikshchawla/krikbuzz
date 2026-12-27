@@ -1,4 +1,4 @@
-type Queue = "settlement" | "summary";
+type Queue = "settlement" | "summary" | "archive";
 
 // Hints only shorten the wait. Startup and periodic scans also cover other
 // writers, missed hints, expired leases and retries after process restarts.

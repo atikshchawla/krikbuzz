@@ -5,6 +5,8 @@ const db = testDatabase();
 
 test("the deployed indexes enforce deduplication and support ordered match queries", async () => {
   for (const [collection, fields, unique] of [
+    ["GameArchive", { matchId: 1, firstSeq: 1 }, true],
+    ["Job", { sourceId: 1 }, false],
     ["Ball", { matchId: 1, seq: 1 }, true],
     ["Ball", { gameId: 1, innings: 1, seq: 1 }, false],
     ["Over", { gameId: 1, innings: 1, over: 1 }, true],
